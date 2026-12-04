@@ -36,3 +36,8 @@ parser-core/src/main/kotlin/com/ritesh/parser/core/bank/SBIBankParser.kt
 app/src/main/java/com/ritesh/cashiro/presentation/navigation/CashiroNavHost.kt
 app/src/main/java/com/ritesh/cashiro/presentation/ui/features/transactions/TransactionDetailScreen.kt
 app/src/main/java/com/ritesh/cashiro/presentation/ui/features/settings/SettingsScreen.kt
+
+# Backup: fork data in the zip (+ keep the transaction reference on import)
+app/src/main/java/com/ritesh/cashiro/data/backup/BackupExporter.kt
+app/src/main/java/com/ritesh/cashiro/data/backup/BackupImporter.kt
+app/src/main/java/com/ritesh/cashiro/data/backup/SanitizationUtils.kt

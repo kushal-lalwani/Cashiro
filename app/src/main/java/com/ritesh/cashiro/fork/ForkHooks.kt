@@ -14,6 +14,7 @@ object ForkHooks {
     @Volatile internal var ledger: ForkLedger? = null
     @Volatile internal var ingest: ForkIngest? = null
     @Volatile internal var resync: ForkResync? = null
+    @Volatile internal var backup: ForkBackup? = null
 
     /** Effective (fork-corrected) rows for TOTALS ONLY. Never write the result back to the database. */
     fun effective(transactions: List<TransactionEntity>): List<TransactionEntity> =
@@ -41,6 +42,15 @@ object ForkHooks {
      * caller falls back to upstream's destructive behaviour.
      */
     suspend fun nonDestructiveResync(): Boolean = resync?.prepare() ?: false
+
+    /** Adds fork data to upstream's backup zip. */
+    suspend fun writeBackup(zip: java.util.zip.ZipOutputStream) { backup?.write(zip) }
+
+    /** Collects the fork entry while upstream reads a backup zip. */
+    fun readBackupEntry(name: String, bytes: ByteArray) { backup?.read(name, bytes) }
+
+    /** Applies collected fork data after upstream finished importing. */
+    suspend fun restoreBackup(replaceAll: Boolean) { backup?.restore(replaceAll) }
 }
 
 /** Totals-only effective rows; see [ForkHooks.effectiveFlow]. */

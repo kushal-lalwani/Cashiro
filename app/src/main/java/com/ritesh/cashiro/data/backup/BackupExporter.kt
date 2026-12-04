@@ -70,6 +70,7 @@ class BackupExporter @Inject constructor(
                 zipOut.putNextEntry(jsonEntry)
                 zipOut.write(backupJson.toByteArray())
                 zipOut.closeEntry()
+                com.ritesh.cashiro.fork.ForkHooks.writeBackup(zipOut) // Cashiro fork data
 
                 // Write Attachments
                 if (config.privacy == ExportPrivacy.FULL && config.includeTransactionalData) {

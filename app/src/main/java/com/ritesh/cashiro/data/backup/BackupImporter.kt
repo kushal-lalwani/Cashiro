@@ -74,7 +74,7 @@ class BackupImporter @Inject constructor(
                 ImportStrategy.REPLACE_ALL -> replaceAllData(backup)
                 ImportStrategy.MERGE -> mergeData(backup)
                 ImportStrategy.SELECTIVE -> selectiveImport(backup, filter)
-            }
+            }.also { com.ritesh.cashiro.fork.ForkHooks.restoreBackup(strategy == ImportStrategy.REPLACE_ALL) } // Cashiro fork
         } catch (e: Exception) {
             Log.e("BackupImporter", "Import failed", e)
             ImportResult.Error("Import failed: ${e.message}")
@@ -109,6 +109,7 @@ class BackupImporter @Inject constructor(
                                 val bytes = zipInput.readBytes()
                                 val content = String(bytes, Charsets.UTF_8)
                                 backup = gson.fromJson(content, CashiroBackup::class.java)
+                            } else if (name.startsWith("fork/")) { com.ritesh.cashiro.fork.ForkHooks.readBackupEntry(name, zipInput.readBytes()) // Cashiro fork
                             } else if (name.startsWith("attachments/") && !entry.isDirectory) {
                                 // Extract Attachment
                                 val fileName = File(name).name

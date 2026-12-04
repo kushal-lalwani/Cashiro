@@ -73,6 +73,7 @@ fun TransactionEntity.sanitize(): TransactionEntity {
         currency = currency ?: "INR",
         fromAccount = fromAccount,
         toAccount = toAccount,
+        reference = reference, // Cashiro fork: upstream dropped the UPI reference on import
         billingCycle = billingCycle,
         attachments = attachments ?: "",
         isSample = isSample
