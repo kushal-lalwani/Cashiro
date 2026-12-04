@@ -45,6 +45,8 @@ sms $((5*DAY)) AX-HDFCBK-S "Sent Rs.1000.00 From HDFC Bank A/C *1234 To AMAZON S
 sms $((DAY+30)) AX-HDFCBK-S "Rs.300.00 credited to HDFC Bank A/c XX1234 on $(date -d '-1 day' +%d-%m-%y) from VPA amazon.refunds@okaxis (UPI 612300000004) refund of order"
 # D. IPO block (not spend)
 sms $((3*DAY)) VM-SBIBNK-S "Rs 15,000.00 has been blocked in your A/C XXXXX314567 against UPI mandate for ACME TECH IPO application. -SBI"
+# D2. partial allotment of that IPO (bank debits 14,200 and sends no release SMS)
+sms $((2*DAY+300)) VM-SBIBNK-S "Rs 14,200.00 debited from your A/C XXXXX314567 towards ACME TECH IPO allotment. Avl Bal Rs 90,000.00.-SBI"
 # E. SIP via NACH (investment) and loan EMI via NACH (expense)
 sms $((4*DAY)) VM-SBIBNK-S "Your A/C XXXXX314567 has a debit by NACH of Rs 2,500.00 on $(date -d '-4 day' +%d/%m/%y) towards BSE LTD SIP. Avl Bal Rs 1,02,500.00.-SBI"
 sms $((4*DAY-60)) VM-SBIBNK-S "Your A/C XXXXX314567 has a debit by NACH of Rs 7,777.00 on $(date -d '-4 day' +%d/%m/%y) towards ACME FINANCE LTD loan EMI. Avl Bal Rs 94,723.00.-SBI"

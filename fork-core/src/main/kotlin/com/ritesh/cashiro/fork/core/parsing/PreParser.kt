@@ -116,7 +116,7 @@ internal fun rx(pattern: String): Regex = Regex(pattern)
 /** Minimal extraction used only when no upstream parser accepted the message. */
 internal object GenericExtract {
     private val amountRx = Regex("""(?i)(?:rs\.?|inr|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)""")
-    private val acctRx = Regex("""(?i)(?:a/c|acct|account|card)\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[x*\s]*([0-9]{4})(?![0-9])""")
+    private val acctRx = Regex("""(?i)(?:a/c|acct|account|card)\s*(?:no\.?\s*)?(?:ending\s*(?:with|in)?\s*)?[x*\s]*[0-9]*([0-9]{4})(?![0-9])""")
     private val refRx = Regex("""(?i)(?:utr|rrn|ref(?:erence)?(?:\s*no)?|upi\s*ref)\s*[:.\-#]?\s*([0-9]{8,22})""")
 
     fun amount(body: String): BigDecimal? =

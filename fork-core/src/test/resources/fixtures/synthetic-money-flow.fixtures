@@ -44,12 +44,12 @@ expect: parsed=true kind=REFUND type=INCOME amount=300
 ## asba-block-unparsed-upstream
 sender: VM-SBIBNK-S
 body: Rs 15,000.00 has been blocked in your A/C XXXXX314567 against UPI mandate for ACME TECH IPO application. -SBI
-expect: parsed=true kind=BLOCK tag=IPO type=EXPENSE amount=15000
+expect: parsed=true kind=BLOCK tag=IPO type=EXPENSE amount=15000 account=4567
 
 ## asba-unblock
 sender: VM-SBIBNK-S
 body: Mandate for Rs 15,000.00 on A/C XXXXX314567 for ACME TECH IPO has been revoked and amount unblocked. -SBI
-expect: parsed=true kind=UNBLOCK tag=IPO type=INCOME amount=15000
+expect: parsed=true kind=UNBLOCK tag=IPO type=INCOME amount=15000 account=4567
 
 ## sip-over-nach
 sender: VM-SBIBNK-S
@@ -85,3 +85,8 @@ expect: parsed=true kind=INCOME type=INCOME amount=5000
 sender: VM-SBIBNK-S
 body: Dear Customer, Your a/c no. XXXXXXXX5045 is debited for Rs.500.00 on 31-03-26 and a/c XXXXXXX418 credited (IMPS Ref no 612300000009). -SBI
 expect: parsed=true type=EXPENSE amount=500
+
+## ipo-allotment-debit-is-investment
+sender: VM-SBIBNK-S
+body: Rs 14,200.00 debited from your A/C XXXXX314567 towards ACME TECH IPO allotment. Avl Bal Rs 90,000.00.-SBI
+expect: parsed=true kind=INVESTMENT tag=IPO type=INVESTMENT amount=14200 account=4567

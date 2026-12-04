@@ -56,11 +56,20 @@ if order and refund:
     check("refund: reduces spend (negative expense)", refund[0]["effType"] in ("EXPENSE", "CREDIT") and Decimal(refund[0]["effAmount"]) == Decimal(-300), refund)
 
 # D. IPO block
-ipo = by_amount(15000)
-check("ipo: block saved once", len(ipo) == 1, ipo)
+ipo = [r for r in by_amount(15000) if not r["manual"]]
+check("ipo: block saved once", len(ipo) == 1, ipo)  # the synthetic release has the same amount but is filtered below
 if ipo:
     check("ipo: kind BLOCK", kind(ipo[0]) == "BLOCK", meta.get(ipo[0]["id"]))
     check("ipo: not spend", ipo[0]["effType"] == "TRANSFER", ipo)
+
+# D2. partial allotment: investment for the allotted part, release of the rest
+allot = by_amount(14200)
+check("ipo: allotment debit saved as investment", len(allot) == 1 and allot[0]["effType"] == "INVESTMENT", allot)
+ipos = dump.get("ipos", [])
+check("ipo: application partially allotted", len(ipos) == 1 and ipos[0]["status"] == "PARTIALLY_ALLOTTED"
+      and Decimal(ipos[0]["allotted"]) == 14200, ipos)
+release = [r for r in rows if r["merchant"].startswith("IPO release")]
+check("ipo: block released (synthetic unblock, not income)", len(release) == 1 and release[0]["effType"] == "TRANSFER", release)
 
 # E. SIP vs loan EMI
 sip, emi = by_amount(2500), by_amount(7777)
@@ -93,7 +102,7 @@ t = dump["totals"]
 expected_spend = (0 if after_resync else 250) + 1000 - 300 + 7777 + 1500
 check("totals: spend", Decimal(t["spend"]) == Decimal(expected_spend), t)
 check("totals: income", Decimal(t["income"]) == Decimal(0), t)
-check("totals: investment", Decimal(t["investment"]) == Decimal(2500), t)
+check("totals: investment", Decimal(t["investment"]) == Decimal(2500 + 14200), t)
 
 print(f"\n{len(failures)} failure(s); {len(rows)} rows, {len(links)} links, {len(dump['reviews'])} open review items")
 sys.exit(1 if failures else 0)

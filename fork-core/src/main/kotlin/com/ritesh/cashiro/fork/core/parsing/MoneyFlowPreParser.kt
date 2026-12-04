@@ -58,6 +58,15 @@ class MoneyFlowPreParser(
             ),
             none = listOf(SPEND_WORD, FUTURE),
         ),
+        // IPO allotment: the blocked money is actually debited for the shares allotted (an investment).
+        KindRule(
+            id = "ipo-allotment-debit",
+            hint = KindHint(TxnKind.INVESTMENT, KindTag.IPO),
+            all = listOf(IPO_CONTEXT, word("allotment", "allotted", "allot"), DEBIT_WORD),
+            none = listOf(FUTURE, word("blocked", "unblocked", "released", "revoked")),
+            type = TransactionType.INVESTMENT,
+            merchant = ::ipoName,
+        ),
         // IPO / ASBA release must be checked before block.
         KindRule(
             id = "asba-unblock",
