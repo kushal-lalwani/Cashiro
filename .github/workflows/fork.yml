@@ -11,6 +11,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      FIXTURES_KEY: ${{ secrets.FIXTURES_DEPLOY_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,8 +36,6 @@ jobs:
 
       - name: Private fixtures (optional)
         if: ${{ env.FIXTURES_KEY != '' }}
-        env:
-          FIXTURES_KEY: ${{ secrets.FIXTURES_DEPLOY_KEY }}
         run: |
           mkdir -p ~/.ssh && echo "$FIXTURES_KEY" > ~/.ssh/fixtures && chmod 600 ~/.ssh/fixtures
           GIT_SSH_COMMAND="ssh -i ~/.ssh/fixtures -o StrictHostKeyChecking=accept-new" \
