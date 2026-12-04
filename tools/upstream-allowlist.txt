@@ -41,3 +41,4 @@ app/src/main/java/com/ritesh/cashiro/presentation/ui/features/settings/SettingsS
 app/src/main/java/com/ritesh/cashiro/data/backup/BackupExporter.kt
 app/src/main/java/com/ritesh/cashiro/data/backup/BackupImporter.kt
 app/src/main/java/com/ritesh/cashiro/data/backup/SanitizationUtils.kt
+app/proguard-rules.pro

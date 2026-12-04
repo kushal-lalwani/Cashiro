@@ -115,3 +115,6 @@
 -dontwarn com.tom_roush.pdfbox.filter.JPXFilter
 -dontwarn com.tom_roush.pdfbox.pdmodel.graphics.image.SampledImageReader
 -dontwarn com.gemalto.jp2.JP2Decoder
+# Cashiro fork: fork entities are serialised by Gson in backups (field names must survive R8)
+-keep class com.ritesh.cashiro.fork.data.** { *; }
+-keep class com.ritesh.cashiro.fork.ForkBackup$Snapshot { *; }

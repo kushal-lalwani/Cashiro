@@ -24,6 +24,19 @@ Installs as **Cashiro K** (`com.ritesh.cashiro.kushal`, fdroid flavor) next to u
 
 Where: **Settings › Money flow**, and **Money flow…** in any transaction's ⋯ menu.
 
+## Installing on your phone
+
+Use the **release** build for daily use: the debug build contains an exported test receiver that any app could call.
+
+```bash
+. ~/Android/env.sh
+./gradlew :app:assembleFdroidRelease -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+adb install app/build/outputs/apk/fdroid/release/app-fdroid-release.apk
+```
+
+Signed with the personal key `~/Android/cashiro-k-release.jks` (passwords in the git-ignored `local.properties`).
+**Back both up**: an update signed with a different key cannot install over the existing app.
+
 ## Upstream bugs fixed here
 
 | Bug | Fix |
