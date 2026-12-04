@@ -24,6 +24,7 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.ritesh.cashiro.fork.forkEffective
 
 data class BudgetWithSpending(
     val budget: BudgetEntity,
@@ -179,7 +180,7 @@ class BudgetRepository @Inject constructor(
         val now = LocalDateTime.now()
 
         // Get transactions for the budget period
-        var transactions = transactionDao.getTransactionsBetweenDatesList(startDate, endDate)
+        var transactions = transactionDao.getTransactionsBetweenDatesList(startDate, endDate).forkEffective()
             .filter { !it.isDeleted }
             
         // Filter by budget type
@@ -256,7 +257,7 @@ class BudgetRepository @Inject constructor(
         
         return combine(
             budgetDao.getAllBudgets(),
-            transactionDao.getAllTransactions(),
+            transactionDao.getAllTransactions().forkEffective(),
             budgetDao.getAllCategoryLimits()
         ) { budgets, transactions, categoryLimits ->
             budgets.filter { budget ->
@@ -273,7 +274,7 @@ class BudgetRepository @Inject constructor(
     fun getAllBudgetsWithSpending(): Flow<List<BudgetWithSpending>> {
         return combine(
             budgetDao.getAllBudgets(),
-            transactionDao.getAllTransactions(),
+            transactionDao.getAllTransactions().forkEffective(),
             budgetDao.getAllCategoryLimits()
         ) { budgets, transactions, categoryLimits ->
             budgets.map { budget ->
@@ -382,7 +383,7 @@ class BudgetRepository @Inject constructor(
         val startDate = budget.startDate
         val endDate = budget.endDate
 
-        return transactionDao.getTransactionsBetweenDates(startDate, endDate)
+        return transactionDao.getTransactionsBetweenDates(startDate, endDate).forkEffective()
             .map { transactions ->
                 var filtered = transactions.filter { !it.isDeleted }
                 

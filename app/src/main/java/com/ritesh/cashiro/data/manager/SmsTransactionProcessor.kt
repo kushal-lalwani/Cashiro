@@ -95,6 +95,7 @@ class SmsTransactionProcessor @Inject constructor(
         smsBody: String
     ): ProcessingResult {
         return try {
+            if (com.ritesh.cashiro.fork.ForkHooks.isIgnored(parsedTransaction)) return ProcessingResult(false, reason = "Not a transaction (fork rule)")
             // Convert to entity
             val entity = parsedTransaction.toEntity()
 
@@ -208,6 +209,7 @@ class SmsTransactionProcessor @Inject constructor(
 
                 // Process balance updates
                 balanceUpdateProcessor.process(parsedTransaction, finalEntityForInsert, rowId)
+                com.ritesh.cashiro.fork.ForkHooks.onInserted(rowId, finalEntityForInsert, parsedTransaction) // Cashiro fork
 
                 return ProcessingResult(true, transactionId = rowId)
             } else {

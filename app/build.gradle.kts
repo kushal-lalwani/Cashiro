@@ -67,6 +67,7 @@ android {
     productFlavors {
         create("fdroid") {
             dimension = "version"
+            applicationIdSuffix = ".kushal" // Cashiro fork: installs beside upstream Cashiro
             // F-Droid builds will use their own signing
         }
         create("standard") {
@@ -154,6 +155,7 @@ dependencies {
 
     // Local modules
     implementation(project(":parser-core"))
+    implementation(project(":fork-core")) // Cashiro fork: money-flow kinds, matching, audit
     implementation(libs.androidx.compose.material3)
 
     implementation(libs.androidx.core.ktx)

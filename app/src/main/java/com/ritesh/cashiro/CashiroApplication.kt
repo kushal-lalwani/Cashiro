@@ -73,6 +73,7 @@ class CashiroApplication : Application(), Configuration.Provider {
 
         // Install crash handler first — must be before any other initialization
         com.ritesh.cashiro.utils.CrashHandler.install(this)
+        com.ritesh.cashiro.fork.ForkBootstrap.init(this) // Cashiro fork
         registerActivityLifecycleCallbacks(AppLockLifecycleObserver())
         applicationScope.launch {
             try {

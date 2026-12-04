@@ -1,0 +1,40 @@
+package com.ritesh.cashiro.fork
+
+import android.content.Context
+import android.util.Log
+import com.ritesh.cashiro.fork.core.parsing.ForkParsers
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+/** One-line fork start-up, called from `CashiroApplication.onCreate`. */
+object ForkBootstrap {
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface ForkEntryPoint {
+        fun ledger(): ForkLedger
+        fun ingest(): ForkIngest
+        fun resync(): ForkResync
+    }
+
+    @Volatile private var started = false
+
+    fun init(context: Context) {
+        if (started) return
+        synchronized(this) {
+            if (started) return
+            try {
+                ForkParsers.install()
+                val ep = EntryPointAccessors.fromApplication(context.applicationContext, ForkEntryPoint::class.java)
+                ForkHooks.ledger = ep.ledger().also { it.start() }
+                ForkHooks.ingest = ep.ingest()
+                ForkHooks.resync = ep.resync()
+                started = true
+            } catch (e: Exception) {
+                // The app must keep working as plain upstream Cashiro if fork start-up fails.
+                Log.e("ForkBootstrap", "Fork start-up failed; running without fork features", e)
+            }
+        }
+    }
+}

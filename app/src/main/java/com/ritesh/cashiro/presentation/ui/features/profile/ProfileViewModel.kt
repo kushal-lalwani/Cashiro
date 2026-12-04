@@ -25,6 +25,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.ritesh.cashiro.fork.forkEffective
 
 @HiltViewModel
 class ProfileViewModel
@@ -144,7 +145,7 @@ constructor(
 
             var income = BigDecimal.ZERO
             var expense = BigDecimal.ZERO
-            for (txn in monthTransactions) {
+            for (txn in monthTransactions.forkEffective()) {
                 val amt = if (txn.currency == baseCurrency) {
                     txn.amount
                 } else {

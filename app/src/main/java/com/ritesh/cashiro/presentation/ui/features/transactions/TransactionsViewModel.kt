@@ -40,6 +40,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
+import com.ritesh.cashiro.fork.forkEffective
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -169,7 +170,7 @@ class TransactionsViewModel @Inject constructor(
         var transfer = BigDecimal.ZERO
         var investment = BigDecimal.ZERO
 
-        state.transactions.forEach { tx ->
+        state.transactions.forkEffective().forEach { tx ->
             val valAmount = state.convertedAmounts[tx.id] ?: tx.amount
             when (tx.transactionType) {
                 TransactionType.INCOME -> income += valAmount

@@ -1,0 +1,110 @@
+package com.ritesh.cashiro.fork.debug
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.ritesh.cashiro.data.database.dao.TransactionDao
+import com.ritesh.cashiro.fork.ForkHooks
+import com.ritesh.cashiro.fork.ForkLedger
+import com.ritesh.cashiro.fork.data.ForkDatabase
+import com.ritesh.cashiro.fork.toLedger
+import com.ritesh.cashiro.worker.OptimizedSmsReaderWorker
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDateTime
+
+/**
+ * Debug-only hooks for end-to-end tests (tools/e2e-sms.sh):
+ *   adb shell am broadcast -n <pkg>/com.ritesh.cashiro.fork.debug.ForkDebugReceiver -a com.ritesh.cashiro.fork.DEBUG_SCAN [--ez force true]
+ *   adb shell am broadcast -n <pkg>/com.ritesh.cashiro.fork.debug.ForkDebugReceiver -a com.ritesh.cashiro.fork.DEBUG_DUMP
+ * DUMP writes files/fork-dump.json (rows, effective types, fork meta/links, totals).
+ */
+class ForkDebugReceiver : BroadcastReceiver() {
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Deps {
+        fun transactionDao(): TransactionDao
+        fun forkDb(): ForkDatabase
+        fun ledger(): ForkLedger
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                when (intent.action) {
+                    ACTION_SCAN -> scan(context, intent.getBooleanExtra("force", false))
+                    ACTION_DUMP -> dump(context)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "debug action failed", e)
+                File(context.filesDir, "fork-dump.json").writeText(JSONObject().put("error", e.toString()).toString())
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private fun scan(context: Context, force: Boolean) {
+        val request = OneTimeWorkRequestBuilder<OptimizedSmsReaderWorker>()
+            .setInputData(workDataOf(OptimizedSmsReaderWorker.INPUT_FORCE_RESYNC to force))
+            .addTag(OptimizedSmsReaderWorker.WORK_NAME)
+            .build()
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(OptimizedSmsReaderWorker.WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        Log.d(TAG, "scan enqueued force=$force")
+    }
+
+    private suspend fun dump(context: Context) {
+        val deps = EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java)
+        val rows = deps.transactionDao().getAllTransactions().first().filter { !it.isDeleted }
+        val effective = ForkHooks.effective(rows).associateBy { it.id }
+        val snap = deps.ledger().snapshot.value
+        val totals = snap.policy.totals(rows.map { it.toLedger() }, snap.state)
+        val out = JSONObject()
+            .put("dumpedAt", LocalDateTime.now().toString())
+            .put("totals", JSONObject()
+                .put("spend", totals.spend.toPlainString())
+                .put("income", totals.income.toPlainString())
+                .put("investment", totals.investment.toPlainString()))
+            .put("rows", JSONArray(rows.map { r ->
+                val e = effective.getValue(r.id)
+                JSONObject().put("id", r.id).put("hash", r.transactionHash).put("type", r.transactionType.name)
+                    .put("amount", r.amount.toPlainString()).put("bank", r.bankName).put("account", r.accountNumber)
+                    .put("merchant", r.merchantName).put("category", r.category)
+                    .put("effType", e.transactionType.name).put("effAmount", e.amount.toPlainString())
+                    .put("manual", r.smsBody == null)
+            }))
+            .put("meta", JSONArray(deps.forkDb().ledgerDao().allMeta().map { m ->
+                JSONObject().put("txnId", m.txnId).put("kind", m.kind).put("tag", m.tag).put("source", m.source).put("status", m.status)
+            }))
+            .put("links", JSONArray(deps.forkDb().ledgerDao().allLinks().map { l ->
+                JSONObject().put("from", l.fromId).put("to", l.toId).put("type", l.type).put("amount", l.amount.toPlainString()).put("source", l.source)
+            }))
+            .put("reviews", JSONArray(deps.forkDb().reviewDao().all().filter { !it.resolved }.map { r ->
+                JSONObject().put("type", r.type).put("txnId", r.txnId).put("candidates", r.candidates)
+            }))
+        File(context.filesDir, "fork-dump.json").writeText(out.toString(2))
+        Log.d(TAG, "dump written: ${rows.size} rows")
+    }
+
+    companion object {
+        private const val TAG = "ForkDebug"
+        const val ACTION_SCAN = "com.ritesh.cashiro.fork.DEBUG_SCAN"
+        const val ACTION_DUMP = "com.ritesh.cashiro.fork.DEBUG_DUMP"
+    }
+}

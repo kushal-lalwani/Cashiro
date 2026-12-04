@@ -75,3 +75,13 @@ expect: parsed=false
 sender: VM-SBIBNK-S
 body: Rs 5,000.00 will be debited from your A/C XXXXX314567 on 05/12/26 towards BSE LTD SIP mandate.
 expect: parsed=false
+
+## sbi-credit-for-transfer-is-income
+sender: VM-SBIBNK-S
+body: Your A/C XXXXX314567 has credit for transfer of Rs 5,000.00 on 02/12/26. Avl Bal Rs 1,05,000.00.-SBI
+expect: parsed=true kind=INCOME type=INCOME amount=5000
+
+## sbi-debit-and-credit-transfer-stays-expense
+sender: VM-SBIBNK-S
+body: Dear Customer, Your a/c no. XXXXXXXX5045 is debited for Rs.500.00 on 31-03-26 and a/c XXXXXXX418 credited (IMPS Ref no 612300000009). -SBI
+expect: parsed=true type=EXPENSE amount=500

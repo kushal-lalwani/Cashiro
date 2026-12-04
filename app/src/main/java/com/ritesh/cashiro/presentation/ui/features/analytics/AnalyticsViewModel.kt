@@ -26,7 +26,8 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
-import com.ritesh.cashiro.data.currency.CurrencyConversionService
+import com.ritesh.cashiro.data.currency.CurrencyConversionService
+import com.ritesh.cashiro.fork.forkEffective
 
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
@@ -164,7 +165,7 @@ class AnalyticsViewModel @Inject constructor(
                 transactionRepository.getTransactionsBetweenDates(
                     startDate = dateRange.first,
                     endDate = dateRange.second
-                ).map { list ->
+                ).forkEffective().map { list ->
                     // Apply transaction type filter
                     val typeFiltered = if (filterState.typeFilter.contains(TransactionTypeFilter.ALL)) {
                         list

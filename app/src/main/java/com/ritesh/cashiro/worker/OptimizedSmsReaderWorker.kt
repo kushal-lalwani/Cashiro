@@ -159,8 +159,10 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
             // If force resync, clear existing data first
             if (forceResync) {
                 Log.d(TAG, "Force resync: Clearing existing transactions and account balances...")
-                transactionRepository.deleteAllTransactions()
-                accountBalanceRepository.deleteAllBalances()
+                if (!com.ritesh.cashiro.fork.ForkHooks.nonDestructiveResync()) { // Cashiro fork: keep manual rows/edits
+                    transactionRepository.deleteAllTransactions()
+                    accountBalanceRepository.deleteAllBalances()
+                }
                 Log.d(TAG, "Force resync: Database cleared, starting fresh scan")
             }
 
@@ -243,6 +245,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
 
             stats.updateTimeElapsed()
             stats.updateMessagesPerSecond()
+            com.ritesh.cashiro.fork.ForkHooks.onScanCompleted() // Cashiro fork: re-bind + batch matching
 
             Log.d(
                 TAG, """
@@ -417,7 +420,7 @@ private suspend fun parseMessage(sms: SmsMessage): ParseResult {
             return ParseResult.Skipped("No parser found")
         }
 
-        val firstParser = matchingParsers.first()
+        val firstParser = matchingParsers.firstOrNull { it !is com.ritesh.cashiro.fork.core.parsing.PreParser } ?: matchingParsers.first()
         val smsDateTime = LocalDateTime.ofInstant(
             Instant.ofEpochMilli(sms.timestamp),
             ZoneId.systemDefault()

@@ -1,0 +1,92 @@
+package com.ritesh.cashiro.fork
+
+import android.util.Log
+import com.ritesh.cashiro.data.database.dao.TransactionDao
+import com.ritesh.cashiro.data.database.entity.TransactionEntity
+import com.ritesh.cashiro.fork.core.KindHint
+import com.ritesh.cashiro.fork.data.ForkDatabase
+import com.ritesh.cashiro.fork.data.TxnMetaEntity
+import com.ritesh.parser.core.ParsedTransaction
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDateTime
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Receives every inserted transaction (SMS receiver, inbox scan, manual add) and records the fork kind from the
+ * pre-parser hint. Matching (transfers, refunds, reversals, card payments, IPO, SIP) plugs in via [matchers].
+ * All work runs under one mutex: the SMS receiver and the inbox worker can insert concurrently.
+ */
+@Singleton
+class ForkIngest @Inject constructor(
+    private val forkDb: ForkDatabase,
+    private val transactionDao: TransactionDao,
+    private val matchers: ForkMatchers,
+) {
+    private val mutex = Mutex()
+
+    suspend fun onInserted(rowId: Long, entity: TransactionEntity, parsed: ParsedTransaction?) = mutex.withLock {
+        try {
+            val row = entity.copy(id = rowId)
+            recordHint(row, parsed?.kindHint)
+            matchers.onInserted(row)
+        } catch (e: Exception) {
+            Log.e(TAG, "fork ingest failed for $rowId", e)
+        }
+    }
+
+    suspend fun onScanCompleted() = mutex.withLock {
+        try {
+            rebindByHash()
+            matchers.onBatch()
+        } catch (e: Exception) {
+            Log.e(TAG, "fork post-scan failed", e)
+        }
+    }
+
+    private suspend fun recordHint(row: TransactionEntity, rawHint: String?) {
+        val hint = KindHint.decode(rawHint) ?: return
+        val dao = forkDb.ledgerDao()
+        val existing = dao.meta(row.id) ?: dao.metaByHash(row.transactionHash)
+        if (existing?.source == "MANUAL") {
+            // The user decided this row's kind; only re-bind it to the (possibly new) row id.
+            if (existing.txnId != row.id) dao.rebind(row.transactionHash, row.id)
+            return
+        }
+        dao.upsertMeta(
+            TxnMetaEntity(
+                txnId = row.id,
+                txnHash = row.transactionHash,
+                kind = hint.kind.name,
+                tag = hint.tag?.name,
+                source = "AUTO",
+                updatedAt = LocalDateTime.now(),
+            )
+        )
+    }
+
+    /**
+     * After a resync or restore, upstream rows can come back with new ids. Fork rows carry the transaction
+     * hash, so re-point them; drop fork rows whose transaction no longer exists at all.
+     */
+    private suspend fun rebindByHash() {
+        val dao = forkDb.ledgerDao()
+        val hashes = (dao.allMeta().map { it.txnHash } +
+            dao.allLinks().flatMap { listOf(it.fromHash, it.toHash) }).toSet()
+        val live = mutableListOf<Long>()
+        for (hash in hashes) {
+            val txn = transactionDao.getTransactionByHash(hash) ?: continue
+            dao.rebind(hash, txn.id)
+            live += txn.id
+        }
+        if (hashes.isNotEmpty()) {
+            dao.deleteMetaNotIn(live)
+            dao.deleteLinksNotIn(live)
+        }
+    }
+
+    companion object {
+        private const val TAG = "ForkIngest"
+    }
+}

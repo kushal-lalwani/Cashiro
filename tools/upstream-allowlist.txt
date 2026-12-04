@@ -22,3 +22,12 @@ app/src/main/java/com/ritesh/cashiro/data/manager/SmsTransactionProcessor.kt
 app/src/main/java/com/ritesh/cashiro/worker/OptimizedSmsReaderWorker.kt
 app/src/main/java/com/ritesh/cashiro/CashiroApplication.kt
 app/src/androidTest/java/com/ritesh/cashiro/ExampleInstrumentedTest.kt
+
+# Totals sites: one .forkEffective() call each (effective kinds for totals only)
+app/src/main/java/com/ritesh/cashiro/data/repository/TransactionRepository.kt
+app/src/main/java/com/ritesh/cashiro/data/repository/BudgetRepository.kt
+app/src/main/java/com/ritesh/cashiro/presentation/ui/features/home/HomeViewModel.kt
+app/src/main/java/com/ritesh/cashiro/presentation/ui/features/transactions/TransactionsViewModel.kt
+app/src/main/java/com/ritesh/cashiro/presentation/ui/features/analytics/AnalyticsViewModel.kt
+app/src/main/java/com/ritesh/cashiro/presentation/ui/features/profile/ProfileViewModel.kt
+parser-core/src/main/kotlin/com/ritesh/parser/core/bank/SBIBankParser.kt

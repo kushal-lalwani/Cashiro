@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cashiro fork: debug-only test hooks (never in release builds). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name="com.ritesh.cashiro.fork.debug.ForkDebugReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver"
+            xmlns:tools="http://schemas.android.com/tools">
+            <intent-filter>
+                <action android:name="com.ritesh.cashiro.fork.DEBUG_SCAN" />
+                <action android:name="com.ritesh.cashiro.fork.DEBUG_DUMP" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

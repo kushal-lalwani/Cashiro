@@ -12,6 +12,7 @@ import javax.inject.Singleton
 import kotlin.math.min
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.ritesh.cashiro.fork.forkEffective
 
 @Singleton
 class TransactionRepository @Inject constructor(
@@ -277,7 +278,7 @@ class TransactionRepository @Inject constructor(
         val startDate = now.withDayOfMonth(1).atStartOfDay()
         val endDate = now.atTime(23, 59, 59)
 
-        return transactionDao.getTransactionsBetweenDates(startDate, endDate).map { transactions ->
+        return transactionDao.getTransactionsBetweenDates(startDate, endDate).forkEffective().map { transactions ->
             val income =
                     transactions.filter { it.transactionType == TransactionType.INCOME || it.transactionType == TransactionType.BORROWED }.fold(
                                     BigDecimal.ZERO
@@ -304,7 +305,7 @@ class TransactionRepository @Inject constructor(
         val lastMonthMaxDay = min(dayOfMonth, lastMonth.lengthOfMonth())
         val endDate = lastMonth.withDayOfMonth(lastMonthMaxDay).atTime(23, 59, 59)
 
-        return transactionDao.getTransactionsBetweenDates(startDate, endDate).map { transactions ->
+        return transactionDao.getTransactionsBetweenDates(startDate, endDate).forkEffective().map { transactions ->
             val income =
                     transactions.filter { it.transactionType == TransactionType.INCOME || it.transactionType == TransactionType.BORROWED }.fold(
                                     BigDecimal.ZERO
@@ -327,7 +328,7 @@ class TransactionRepository @Inject constructor(
         val startDate = now.withDayOfMonth(1).atStartOfDay()
         val endDate = now.atTime(23, 59, 59)
 
-        return transactionDao.getTransactionsBetweenDates(startDate, endDate).map { transactions ->
+        return transactionDao.getTransactionsBetweenDates(startDate, endDate).forkEffective().map { transactions ->
             transactions.groupBy { it.currency }.mapValues { (_, currencyTransactions) ->
                 val income =
                         currencyTransactions
@@ -356,7 +357,7 @@ class TransactionRepository @Inject constructor(
         val lastMonthMaxDay = min(dayOfMonth, lastMonth.lengthOfMonth())
         val endDate = lastMonth.withDayOfMonth(lastMonthMaxDay).atTime(23, 59, 59)
 
-        return transactionDao.getTransactionsBetweenDates(startDate, endDate).map { transactions ->
+        return transactionDao.getTransactionsBetweenDates(startDate, endDate).forkEffective().map { transactions ->
             transactions.groupBy { it.currency }.mapValues { (_, currencyTransactions) ->
                 val income =
                         currencyTransactions
@@ -380,7 +381,7 @@ class TransactionRepository @Inject constructor(
         val startDate = now.withDayOfYear(1).atStartOfDay()
         val endDate = now.atTime(23, 59, 59)
 
-        return transactionDao.getTransactionsBetweenDates(startDate, endDate).map { transactions ->
+        return transactionDao.getTransactionsBetweenDates(startDate, endDate).forkEffective().map { transactions ->
             transactions.groupBy { it.currency }.mapValues { (_, currencyTransactions) ->
                 val income =
                     currencyTransactions

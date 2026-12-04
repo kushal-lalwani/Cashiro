@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cashiro fork: distinct launcher label so it is distinguishable from upstream Cashiro. -->
+<resources>
+    <string name="app_name" translatable="false">Cashiro K</string>
+</resources>

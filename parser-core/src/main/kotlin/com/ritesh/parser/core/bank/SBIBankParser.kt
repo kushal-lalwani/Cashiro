@@ -356,6 +356,8 @@ class SBIBankParser : BankParser() {
             // Priority 1: Check for explicit debit indicators first, especially if followed by "credited" (transfers)
             lowerMessage.contains("debited for") -> TransactionType.EXPENSE
             lowerMessage.contains("is debited") -> TransactionType.EXPENSE
+            // Fork fix: SBI credit alerts ("has credit for transfer of Rs ...") must not fall into the "transfer" debit rule.
+            lowerMessage.contains("has credit for") || lowerMessage.contains("has a credit by") -> TransactionType.INCOME
             
             lowerMessage.contains("withdrawn") -> TransactionType.EXPENSE
             lowerMessage.contains("transferred") -> TransactionType.EXPENSE

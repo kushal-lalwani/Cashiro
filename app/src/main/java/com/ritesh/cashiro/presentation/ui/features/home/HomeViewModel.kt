@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import javax.inject.Inject
+import com.ritesh.cashiro.fork.forkEffective
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -309,7 +310,7 @@ class HomeViewModel @Inject constructor(
                 transactionRepository.getTransactionsBetweenDates(
                     startDate = startOfMonth,
                     endDate = endOfMonth
-                ),
+                ).forkEffective(),
                 selectedCurrencyCombined,
                 currencyConversionService.rateChangeTrigger
             ) { transactions, selectedCurrency, _ ->
