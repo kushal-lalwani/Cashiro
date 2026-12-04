@@ -198,7 +198,8 @@ class MatchingEngine(private val config: Config = Config()) {
                 !isLinked(o, LinkType.CARD_PAYMENT, ctx) &&
                 !never(txn, o, LinkType.CARD_PAYMENT, ctx) &&
                 if (isCardSide) !cardEvidence(o, ctx) && o.direction == Direction.DEBIT && ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT
-                else cardEvidence(o, ctx) && (o.accountKey in ctx.cardAccounts || ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT)
+                // Card side = a payment received on the card (credit) or a confirmation naming the card; never a card spend.
+                else cardEvidence(o, ctx) && (o.direction == Direction.CREDIT || ctx.state.metaById[o.id]?.counterAccount != null)
         }
         val pick = candidates.filter { ctx.state.metaById[it.id]?.tag == KindTag.CARD_PAYMENT }.singleOrNull()
             ?: candidates.singleOrNull()

@@ -65,6 +65,10 @@ class ForkMatchers @Inject constructor(
             .map { it.toLedger() }
             .sortedBy { it.dateTime }
         if (rows.isEmpty()) return
+        // Confirmations seen before their card account existed (e.g. CRED SMS before the first card SMS).
+        forkDb.ledgerDao().allMeta().filter { it.tag == "CARD_PAYMENT" && it.counterAccount == null }.forEach { m ->
+            transactionDao.getTransactionById(m.txnId)?.let { attributeCardConfirmation(it) }
+        }
         // Load fork state once and keep it current in memory (a first scan can hold thousands of rows).
         val base = context()
         val metas = base.state.metaById.toMutableMap()

@@ -171,4 +171,65 @@ class MatchingEngineTest {
         val cardCredit = txn(1000, UpstreamType.INCOME, bank = "HDFC Card", last4 = "4321", minutes = 1)
         assertTrue(engine.match(debit, listOf(cardCredit), ctx(cards = setOf("HDFC Card|4321"))).isEmpty())
     }
+
+    @Test
+    fun `a card spend of the same amount is never taken for the bill payment`() {
+        val card = "Axis Card|4321"
+        val swipe = txn(1500, UpstreamType.CREDIT, bank = "Axis Card", last4 = "4321", minutes = -71 * 60)
+        val bank = txn(1500, UpstreamType.EXPENSE)
+        val metas = listOf(TxnMeta(bank.id, bank.hash, TxnKind.TRANSFER, KindTag.CARD_PAYMENT))
+        val out = engine.match(bank, listOf(swipe, bank), ctx(metas, cards = setOf(card)))
+        assertTrue(links(out).isEmpty(), "card spend must not be linked as a payment: $out")
+    }
+
+    /** Replays rows in [order], applying each outcome like the app does, and returns the final state. */
+    private fun replay(order: List<LedgerTxn>, initial: List<TxnMeta>, cards: Set<String>): SpendPolicy.State {
+        val metas = initial.associateBy { it.txnId }.toMutableMap()
+        val linksAcc = mutableListOf<TxnLink>()
+        val seen = mutableListOf<LedgerTxn>()
+        for (t in order) {
+            seen += t
+            val c = ctx(metas.values.toList(), linksAcc.toList(), cards)
+            for (o in engine.match(t, seen, c)) if (o is Outcome.Link) {
+                linksAcc += o.link
+                o.metas.forEach { m -> if (metas[m.txnId]?.source != MatchSource.MANUAL) metas[m.txnId] = m }
+            }
+        }
+        return SpendPolicy.State(metas.values, linksAcc)
+    }
+
+    @Test
+    fun `card payment result does not depend on SMS arrival order`() {
+        val cardKey = "Axis Card|4321"
+        val swipe = txn(1500, UpstreamType.CREDIT, bank = "Axis Card", last4 = "4321", minutes = -71 * 60)
+        val bank = txn(1500, UpstreamType.EXPENSE)
+        val cred = txn(1500, UpstreamType.TRANSFER, bank = "CRED", last4 = "", minutes = 1)
+        val initial = listOf(
+            TxnMeta(bank.id, bank.hash, TxnKind.TRANSFER, KindTag.CARD_PAYMENT),
+            TxnMeta(cred.id, cred.hash, TxnKind.TRANSFER, KindTag.CARD_PAYMENT, counterAccount = cardKey),
+        )
+        val rows = listOf(swipe, bank, cred)
+        val policy = SpendPolicy()
+        fun perms(l: List<LedgerTxn>): List<List<LedgerTxn>> = if (l.size <= 1) listOf(l) else l.flatMap { x -> perms(l - x).map { listOf(x) + it } }
+        for (order in perms(rows)) {
+            val state = replay(order, initial, setOf(cardKey))
+            assertTrue(state.linksOf(swipe.id).isEmpty(), "swipe linked for order ${order.map { it.id }}")
+            assertEquals(0, BigDecimal(1500).compareTo(policy.totals(rows, state).spend), "order ${order.map { it.id }}")
+            assertEquals(0, BigDecimal.ZERO.compareTo(policy.cardOwed(rows, state, setOf(cardKey)).getValue(cardKey)), "order ${order.map { it.id }}")
+        }
+    }
+
+    @Test
+    fun `self-transfer result does not depend on SMS arrival order`() {
+        val debit = txn(5000, UpstreamType.EXPENSE)
+        val credit = txn(5000, UpstreamType.INCOME, last4 = "2222", bank = "Bank 2", minutes = 3)
+        val noise = txn(5000, UpstreamType.EXPENSE, last4 = "3333", minutes = 600)
+        fun perms(l: List<LedgerTxn>): List<List<LedgerTxn>> = if (l.size <= 1) listOf(l) else l.flatMap { x -> perms(l - x).map { listOf(x) + it } }
+        for (order in perms(listOf(debit, credit, noise))) {
+            val state = replay(order, emptyList(), emptySet())
+            val transfer = state.linksOf(debit.id).singleOrNull { it.type == LinkType.TRANSFER }
+            assertEquals(credit.id, transfer?.toId, "order ${order.map { it.id }}")
+            assertTrue(state.linksOf(noise.id).isEmpty(), "order ${order.map { it.id }}")
+        }
+    }
 }
