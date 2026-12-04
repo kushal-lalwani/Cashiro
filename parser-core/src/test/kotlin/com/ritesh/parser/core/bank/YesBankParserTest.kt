@@ -106,7 +106,7 @@ class YesBankParserTest {
             )
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = transactionCases + rejectionCases,
             handleCases = listOf(

@@ -31,6 +31,9 @@ abstract class BankParser {
     open fun getCurrency(): String = "INR"
 
     companion object {
+        private val AUTO_DEBIT_RAILS = setOf("nach", "ach", "ecs")
+        private val KEYWORD_REGEX_CACHE = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
         private const val MAX_SMS_LENGTH = 5000
 
         /**
@@ -298,7 +301,20 @@ abstract class BankParser {
             "nsdl"                          // National Securities Depository
         )
 
-        return investmentKeywords.any { lowerMessage.contains(it) }
+        return matchesInvestmentKeywords(lowerMessage, investmentKeywords)
+    }
+
+    /**
+     * Whole-word keyword match. Auto-debit rails (NACH/ACH/ECS) are not an investment on their own
+     * (loan EMIs and insurance use them too); they count only alongside another investment keyword.
+     */
+    protected fun matchesInvestmentKeywords(lowerMessage: String, keywords: List<String>): Boolean {
+        val hits = keywords.filter { kw ->
+            KEYWORD_REGEX_CACHE.getOrPut(kw) {
+                Regex("(?<![a-z0-9])" + Regex.escape(kw) + "(?![a-z0-9])")
+            }.containsMatchIn(lowerMessage)
+        }
+        return hits.any { it !in AUTO_DEBIT_RAILS }
     }
 
     /**

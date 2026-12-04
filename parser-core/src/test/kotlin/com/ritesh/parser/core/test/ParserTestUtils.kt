@@ -202,6 +202,27 @@ object ParserTestUtils {
         return tests
     }
 
+    /**
+     * Runs every case of [runTestSuite] immediately and reports all failures together.
+     * Use inside a plain `@Test`; a `@TestFactory` should return [runTestSuite] instead.
+     */
+    fun runTestSuiteAndAssert(
+        parser: BankParser,
+        testCases: List<ParserTestCase>,
+        handleCases: List<Pair<String, Boolean>> = emptyList(),
+        suiteName: String = ""
+    ) = assertAllDynamic(runTestSuite(parser, testCases, handleCases, suiteName))
+
+    /** Immediate-execution twin of [runFactoryTestSuite] for plain `@Test` methods. */
+    fun runFactoryTestSuiteAndAssert(testCases: List<SimpleTestCase>, suiteName: String = "") =
+        assertAllDynamic(runFactoryTestSuite(testCases, suiteName))
+
+    private fun assertAllDynamic(tests: List<DynamicTest>) {
+        assertAll(tests.map { test -> org.junit.jupiter.api.function.Executable {
+            try { test.executable.execute() } catch (t: Throwable) { throw AssertionError("${test.displayName}: ${t.message}", t) }
+        } })
+    }
+
     fun runFactoryTestSuite(testCases: List<SimpleTestCase>, suiteName: String = ""): List<DynamicTest> {
         return testCases.mapIndexed { index, testCase ->
             val displayName = testCase.description.ifBlank {

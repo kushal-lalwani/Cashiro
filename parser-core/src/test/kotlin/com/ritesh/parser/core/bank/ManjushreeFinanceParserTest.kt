@@ -41,6 +41,6 @@ Manjushree Finance""",
             "UNKNOWN" to false
         )
 
-        ParserTestUtils.runTestSuite(parser, cases, handleCases, "Manjushree Finance Parser Tests")
+        ParserTestUtils.runTestSuiteAndAssert(parser, cases, handleCases, "Manjushree Finance Parser Tests")
     }
 }

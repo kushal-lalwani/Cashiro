@@ -159,8 +159,15 @@ object BankParserFactory {
      * to let the content decide which parser produces a result.
      */
     fun getParsers(sender: String): List<BankParser> {
-        return parsers.filter { it.canHandle(sender) }
+        return preParsers.filter { it.canHandle(sender) } + getBuiltInParsers(sender)
     }
+
+    /** Fork hook: parsers consulted before the built-in ones; a pre-parser returning null passes through. */
+    @Volatile
+    var preParsers: List<BankParser> = emptyList()
+
+    /** Built-in parsers only (excludes [preParsers]). */
+    fun getBuiltInParsers(sender: String): List<BankParser> = parsers.filter { it.canHandle(sender) }
 
     /**
      * Returns the bank parser for the given bank name.
@@ -179,6 +186,6 @@ object BankParserFactory {
      * Checks if the sender belongs to any known bank.
      */
     fun isKnownBankSender(sender: String): Boolean {
-        return parsers.any { it.canHandle(sender) }
+        return parsers.any { it.canHandle(sender) } || preParsers.any { it.canHandle(sender) }
     }
 }

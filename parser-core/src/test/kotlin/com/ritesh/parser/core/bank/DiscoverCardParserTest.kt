@@ -78,7 +78,7 @@ class DiscoverCardParserTest {
             "UNKNOWN" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,

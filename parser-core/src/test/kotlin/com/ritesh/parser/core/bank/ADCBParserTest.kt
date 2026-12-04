@@ -245,7 +245,7 @@ class ADCBParserTest {
             "" to false
         )
         val result =
-            ParserTestUtils.runTestSuite(parser, testCases, handleCases, "ADCB Parser Tests")
+            ParserTestUtils.runTestSuiteAndAssert(parser, testCases, handleCases, "ADCB Parser Tests")
 
     }
 }

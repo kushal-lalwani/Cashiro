@@ -129,7 +129,7 @@ class CIBEgyptParserTest {
             "" to false
         )
 
-        ParserTestUtils.runTestSuite(
+        ParserTestUtils.runTestSuiteAndAssert(
             parser,
             testCases,
             handleCases,

@@ -140,7 +140,7 @@ class SaraswatBankParserTest {
             "SBI" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,
@@ -185,7 +185,7 @@ class SaraswatBankParserTest {
             )
         )
 
-        ParserTestUtils.runFactoryTestSuite(cases, "Saraswat Bank Factory Tests")
+        ParserTestUtils.runFactoryTestSuiteAndAssert(cases, "Saraswat Bank Factory Tests")
 
     }
 }

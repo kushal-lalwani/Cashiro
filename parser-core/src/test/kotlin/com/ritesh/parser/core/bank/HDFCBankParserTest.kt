@@ -91,7 +91,7 @@ Contact bank support/SMS BLOCK UPI""",
         )
 
         val result =
-            ParserTestUtils.runTestSuite(parser, testCases, handleCases, "HDFC Bank Parser Tests")
+            ParserTestUtils.runTestSuiteAndAssert(parser, testCases, handleCases, "HDFC Bank Parser Tests")
 
     }
 }

@@ -19,7 +19,9 @@ data class ParsedTransaction(
     val isFromCard: Boolean = false,
     val currency: String = "INR",
     val fromAccount: String? = null,
-    val toAccount: String? = null
+    val toAccount: String? = null,
+    /** Fork: classification hint from a pre-parser ("KIND" or "KIND:TAG"); null for upstream parsers. */
+    val kindHint: String? = null
 ) {
     fun generateTransactionId(): String {
         val normalizedAmount = amount.setScale(2, java.math.RoundingMode.HALF_UP)

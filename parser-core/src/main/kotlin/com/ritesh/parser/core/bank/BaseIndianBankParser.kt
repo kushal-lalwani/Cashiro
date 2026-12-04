@@ -74,7 +74,7 @@ abstract class BaseIndianBankParser : BankParser() {
             "nsdl"                          // National Securities Depository
         )
 
-        return investmentKeywords.any { lowerMessage.contains(it) }
+        return matchesInvestmentKeywords(lowerMessage, investmentKeywords)
     }
 
     // ==========================================

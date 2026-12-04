@@ -1,0 +1,77 @@
+# Synthetic SMS fixtures (no real data). Real masked fixtures live in the private cashiro-fixtures repo.
+# Templates follow common Indian bank formats; numbers, names and references are made up.
+
+## plain-debit-passes-through
+sender: AX-HDFCBK-S
+body: Sent Rs.250.00 From HDFC Bank A/C *1234 To TEA STALL On 01/11/26 Ref 612345678901 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808
+expect: parsed=true kind=EXPENSE type=EXPENSE amount=250
+
+## plain-credit-passes-through
+sender: VM-SBIBNK-S
+body: Your A/C XXXXX314567 has credit for BY SALARY of Rs 40,000.00 on 31/10/26. Avl Bal Rs 1,70,200.00.-SBI
+expect: parsed=true kind=INCOME type=INCOME amount=40000
+
+## cred-card-payment-confirmation
+sender: JD-CREDIN-S
+body: Payment of Rs.10000 has been successfully credited towards your HDFC Credit Card. Your payment was settled in 3 seconds - CRED
+expect: parsed=true kind=TRANSFER tag=CARD_PAYMENT type=TRANSFER amount=10000
+
+## card-side-payment-received
+sender: AD-HDFCBK-S
+body: Payment of Rs.5,000.00 received towards your HDFC Bank Credit Card ending 4321 on 02-11-2026. Thank you.
+expect: parsed=true kind=TRANSFER tag=CARD_PAYMENT type=INCOME amount=5000 card=true
+
+## bank-side-card-bill-debit
+sender: AX-ICICIB-S
+body: ICICI Bank Acct XX123 debited for Rs 5000.00 on 02-Nov-26; CRED Club credited. UPI:612345678902. Call 18002662 for dispute. SMS BLOCK 123 to 9215676766.
+expect: parsed=true kind=TRANSFER tag=CARD_PAYMENT amount=5000
+
+## upi-reversal-credit
+sender: VM-SBIBNK-S
+body: Your A/C XXXXX314567 has credit for UPI reversal of Rs 499.00 on 03/11/26. Avl Bal Rs 1,69,701.00.-SBI
+expect: parsed=true kind=REVERSAL type=INCOME amount=499
+
+## atm-reverse-credit
+sender: VM-SBIBNK-S
+body: Your AC XXXXX314567 Credited INR 2,000.00 on 03/11/26 -REVERSE ATM WDL. Avl Bal INR 1,71,701.00.-SBI
+expect: parsed=true kind=INCOME type=INCOME amount=2000
+
+## merchant-refund-credit
+sender: AX-HDFCBK-S
+body: Rs.300.00 credited to HDFC Bank A/c XX1234 on 05-11-26 from VPA shop.refunds@okaxis (UPI 612345678903) refund of order
+expect: parsed=true kind=REFUND type=INCOME amount=300
+
+## asba-block-unparsed-upstream
+sender: VM-SBIBNK-S
+body: Rs 15,000.00 has been blocked in your A/C XXXXX314567 against UPI mandate for ACME TECH IPO application. -SBI
+expect: parsed=true kind=BLOCK tag=IPO type=EXPENSE amount=15000
+
+## asba-unblock
+sender: VM-SBIBNK-S
+body: Mandate for Rs 15,000.00 on A/C XXXXX314567 for ACME TECH IPO has been revoked and amount unblocked. -SBI
+expect: parsed=true kind=UNBLOCK tag=IPO type=INCOME amount=15000
+
+## sip-over-nach
+sender: VM-SBIBNK-S
+body: Your A/C XXXXX314567 has a debit by NACH of Rs 5,000.00 on 05/11/26 towards BSE LTD SIP. Avl Bal Rs 1,64,701.00.-SBI
+expect: parsed=true kind=INVESTMENT tag=SIP type=INVESTMENT amount=5000
+
+## loan-emi-over-nach-is-expense
+sender: VM-SBIBNK-S
+body: Your A/C XXXXX314567 has a debit by NACH of Rs 12,345.00 on 05/11/26 towards ACME FINANCE LTD loan EMI. Avl Bal Rs 1,52,356.00.-SBI
+expect: parsed=true kind=EXPENSE tag=LOAN_EMI type=EXPENSE amount=12345
+
+## card-swipe-passes-through
+sender: AX-AXISBK-S
+body: Spent INR 1000.00 Axis Bank Card no. XX4321 05-11-26 18:10:11 IST AMAZON Avl Lmt INR 99000.00 Not you? SMS BLOCK 4321 to 919951860002
+expect: parsed=true kind=EXPENSE amount=1000
+
+## otp-is-ignored
+sender: AX-HDFCBK-S
+body: 123456 is the OTP for your transaction of Rs.500.00 at SHOP. Valid for 5 mins. Do not share. -HDFC Bank
+expect: parsed=false
+
+## future-debit-reminder-is-ignored
+sender: VM-SBIBNK-S
+body: Rs 5,000.00 will be debited from your A/C XXXXX314567 on 05/12/26 towards BSE LTD SIP mandate.
+expect: parsed=false

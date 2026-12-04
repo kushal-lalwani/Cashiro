@@ -43,7 +43,7 @@ Download App: https://rebrand.ly/nBank""",
             "NMB_ALERT" to false
         )
 
-        ParserTestUtils.runTestSuite(parser, cases, handleCases, "Nabil Bank Parser Tests")
+        ParserTestUtils.runTestSuiteAndAssert(parser, cases, handleCases, "Nabil Bank Parser Tests")
     }
 
     @Test

@@ -1,0 +1,155 @@
+package com.ritesh.cashiro.fork.core.parsing
+
+import com.ritesh.cashiro.fork.core.KindHint
+import com.ritesh.cashiro.fork.core.KindTag
+import com.ritesh.cashiro.fork.core.TxnKind
+import com.ritesh.parser.core.TransactionType
+import com.ritesh.parser.core.bank.BankParserFactory
+
+/**
+ * Bank-agnostic money-flow rules for Indian SMS: card bill payments, refunds, reversals,
+ * IPO ASBA blocks, SIP / loan-EMI auto-debits and wallet / UPI Lite top-ups.
+ *
+ * Rules are deliberately conservative: anything not matched passes through to upstream parsing.
+ * Bank-specific rules (from the SMS audit) go in their own files and are listed before this one.
+ */
+class MoneyFlowPreParser(
+    private val extraSenders: Set<String> = DEFAULT_EXTRA_SENDERS,
+) : PreParser() {
+
+    override fun canHandle(sender: String): Boolean {
+        val upper = sender.uppercase()
+        // Only senders upstream already knows, plus a few IPO/registrar senders upstream has no parser for.
+        // Never claim unknown -S/-T senders: that would hide them from upstream's "unrecognized SMS" list.
+        return BankParserFactory.getBuiltInParsers(sender).isNotEmpty() ||
+            extraSenders.any { upper.contains(it) }
+    }
+
+    override val rules: List<KindRule> = listOf(
+        // Reminders / future debits some upstream parsers accept as real transactions.
+        KindRule(
+            id = "future-notice",
+            hint = null,
+            ignore = true,
+            all = listOf(FUTURE),
+            none = listOf(word("has been debited", "has been credited", "is debited", "is credited", "was debited", "was credited")),
+        ),
+        // Card side: "payment of Rs X received towards your credit card ..."
+        KindRule(
+            id = "card-payment-received",
+            hint = KindHint(TxnKind.TRANSFER, KindTag.CARD_PAYMENT),
+            all = listOf(word("payment", "payments"), CREDIT_WORD),
+            any = listOf(rx("credit\\s*card"), rx("card\\s*(?:ending|no\\.?|number|xx|\\*\\*)")),
+            none = listOf(SPEND_WORD, FUTURE),
+            type = TransactionType.INCOME,
+            keepUpstreamTypes = setOf(TransactionType.TRANSFER),
+            isCard = true,
+        ),
+        // Bank side: debit from savings towards a credit card bill (direct, NEFT, or via CRED / bill-pay apps).
+        KindRule(
+            id = "bank-to-card-payment",
+            hint = KindHint(TxnKind.TRANSFER, KindTag.CARD_PAYMENT),
+            all = listOf(DEBIT_WORD),
+            any = listOf(
+                rx("towards\\s+(?:your\\s+)?[a-z ]{0,25}credit\\s*card"),
+                rx("credit\\s*card\\s*(?:bill|payment|dues|outstanding)"),
+                rx("(?<![a-z0-9])cc\\s*(?:bill|payment)"),
+                word("cred", "cred club", "credclub", "dreamplug"),
+            ),
+            none = listOf(SPEND_WORD, FUTURE),
+        ),
+        // IPO / ASBA release must be checked before block.
+        KindRule(
+            id = "asba-unblock",
+            hint = KindHint(TxnKind.UNBLOCK, KindTag.IPO),
+            all = listOf(IPO_CONTEXT),
+            any = listOf(word("unblocked", "unblock", "released", "revoked", "lien removed", "lien released")),
+            type = TransactionType.INCOME,
+            merchant = ::ipoName,
+        ),
+        KindRule(
+            id = "asba-block",
+            hint = KindHint(TxnKind.BLOCK, KindTag.IPO),
+            all = listOf(IPO_CONTEXT, word("blocked", "block", "lien marked", "earmarked")),
+            none = listOf(FUTURE, rx("block\\s+(?:your\\s+)?(?:debit\\s+|credit\\s+)?card"), rx("sms\\s+block")),
+            type = TransactionType.EXPENSE,
+            merchant = ::ipoName,
+        ),
+        // Reversal of a failed/declined payment (money comes back, usually same day).
+        KindRule(
+            id = "reversal",
+            hint = KindHint(TxnKind.REVERSAL),
+            all = listOf(CREDIT_WORD),
+            any = listOf(word("reversed", "reversal", "reverted", "refunded back"), rx("failed.{0,60}(?:credited|reversed)")),
+            none = listOf(FUTURE),
+            type = TransactionType.INCOME,
+        ),
+        // Merchant refund (days/weeks later, may be partial).
+        KindRule(
+            id = "refund",
+            hint = KindHint(TxnKind.REFUND),
+            all = listOf(word("refund", "refunded", "refund of")),
+            any = listOf(CREDIT_WORD),
+            none = listOf(FUTURE, rx("refund\\s+(?:request|initiated|will)")),
+            type = TransactionType.INCOME,
+        ),
+        // SIP / mutual fund auto-debit (before loan EMI so SIP-over-NACH is an investment).
+        KindRule(
+            id = "sip",
+            hint = KindHint(TxnKind.INVESTMENT, KindTag.SIP),
+            all = listOf(DEBIT_WORD),
+            any = listOf(
+                word("sip", "mutual fund", "mutual funds", "iccl", "nsccl", "indian clearing corporation", "bse ltd", "bse star", "bsestarmf", "cams", "kfintech", "amc"),
+            ),
+            none = listOf(FUTURE, word("emi", "loan")),
+            type = TransactionType.INVESTMENT,
+        ),
+        // Loan EMI over NACH/ACH/ECS is an expense, not an investment.
+        KindRule(
+            id = "loan-emi",
+            hint = KindHint(TxnKind.EXPENSE, KindTag.LOAN_EMI),
+            all = listOf(DEBIT_WORD, word("emi", "loan", "loan a/c", "finance ltd")),
+            none = listOf(FUTURE),
+            type = TransactionType.EXPENSE,
+        ),
+        KindRule(
+            id = "upi-lite-topup",
+            hint = KindHint(TxnKind.EXPENSE, KindTag.UPI_LITE_TOPUP),
+            all = listOf(word("upi lite", "upilite")),
+            any = listOf(DEBIT_WORD, word("added", "loaded", "top up", "topup", "top-up")),
+            none = listOf(FUTURE),
+            type = TransactionType.EXPENSE,
+        ),
+        KindRule(
+            id = "amazon-pay-topup",
+            hint = KindHint(TxnKind.TRANSFER, KindTag.WALLET_TOPUP),
+            all = listOf(word("amazon pay balance", "amazon pay wallet", "apay wallet", "apay balance")),
+            any = listOf(DEBIT_WORD, word("added", "loaded")),
+            none = listOf(FUTURE, SPEND_AT),
+        ),
+        KindRule(
+            id = "card-charges",
+            hint = KindHint(TxnKind.EXPENSE, KindTag.CARD_CHARGES),
+            all = listOf(rx("card")),
+            any = listOf(word("finance charge", "finance charges", "late payment fee", "late fee", "annual fee", "joining fee", "gst on", "interest charged", "overlimit fee")),
+            none = listOf(FUTURE, word("waived", "reversed")),
+        ),
+    )
+
+    companion object {
+        /** IPO / depository / registrar senders with no upstream parser (extended from the SMS audit). */
+        val DEFAULT_EXTRA_SENDERS = setOf("NSEIPO", "BSEIPO", "NSESMS", "BSESMS", "CDSLIN", "NSDLIN", "KFINTK", "CAMSPL")
+
+        private val DEBIT_WORD = word("debited", "withdrawn", "deducted", "paid", "sent", "dr", "debit")
+        private val CREDIT_WORD = word("credited", "received", "deposited", "cr", "credit of", "credit for", "credit by", "has credit", "has been credited", "refunded", "reversed")
+        private val SPEND_WORD = word("spent", "purchase", "purchased")
+        private val SPEND_AT = rx("(?<![a-z0-9])at\\s+[a-z]")
+        private val FUTURE = word("will be debited", "will be credited", "is due", "due on", "due date", "scheduled", "upcoming", "will be reversed", "will be refunded")
+        private val IPO_CONTEXT = word("asba", "ipo", "upi mandate", "mandate", "public issue", "bid", "application no", "lien")
+
+        private val ipoNameRx = Regex("""(?i)(?:for|towards|in)\s+([A-Za-z0-9&.\- ]{2,40}?)\s+(?:ipo|public issue|issue)""")
+
+        /** IPO name if the SMS states it; the IPO tracker shows "Unnamed IPO" otherwise. */
+        fun ipoName(body: String): String? = ipoNameRx.find(body)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
+    }
+}

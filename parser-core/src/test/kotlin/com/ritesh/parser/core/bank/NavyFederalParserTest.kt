@@ -164,7 +164,7 @@ class NavyFederalParserTest {
             "SCHWAB" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,
@@ -209,7 +209,7 @@ class NavyFederalParserTest {
             )
         )
 
-        ParserTestUtils.runFactoryTestSuite(cases, "Navy Federal Factory Tests")
+        ParserTestUtils.runFactoryTestSuiteAndAssert(cases, "Navy Federal Factory Tests")
 
     }
 }

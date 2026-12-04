@@ -132,7 +132,7 @@ class IDFCFirstBankParserTest {
             "" to false
         )
 
-        ParserTestUtils.runTestSuite(
+        ParserTestUtils.runTestSuiteAndAssert(
             parser,
             testCases,
             handleCases,

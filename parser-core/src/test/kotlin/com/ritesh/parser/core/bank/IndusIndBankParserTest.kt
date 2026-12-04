@@ -202,7 +202,7 @@ class IndusIndBankParserTest {
             "AX-HDFC-S" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,
@@ -257,7 +257,7 @@ class IndusIndBankParserTest {
             )
         )
 
-        ParserTestUtils.runFactoryTestSuite(cases, "Factory smoke tests - IndusInd")
+        ParserTestUtils.runFactoryTestSuiteAndAssert(cases, "Factory smoke tests - IndusInd")
 
     }
 

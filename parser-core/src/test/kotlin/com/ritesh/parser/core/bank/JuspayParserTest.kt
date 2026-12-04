@@ -157,7 +157,7 @@ class JuspayParserTest {
             "HDFC" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,
@@ -199,7 +199,7 @@ class JuspayParserTest {
             )
         )
 
-        ParserTestUtils.runFactoryTestSuite(cases, "Juspay Factory Tests")
+        ParserTestUtils.runFactoryTestSuiteAndAssert(cases, "Juspay Factory Tests")
 
     }
 }

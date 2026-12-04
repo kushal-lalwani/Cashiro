@@ -135,7 +135,7 @@ class MPESAParserTest {
         )
 
         val result =
-            ParserTestUtils.runTestSuite(parser, testCases, handleCases, "M-PESA Parser Tests")
+            ParserTestUtils.runTestSuiteAndAssert(parser, testCases, handleCases, "M-PESA Parser Tests")
 
     }
 }

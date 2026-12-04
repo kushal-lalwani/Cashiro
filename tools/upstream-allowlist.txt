@@ -1,0 +1,24 @@
+# Upstream files the fork is allowed to MODIFY (glob patterns). Keep this list short: every entry is a
+# potential merge conflict. New files never need listing. See FORK.md for why each one is here.
+
+# Build wiring
+settings.gradle.kts
+app/build.gradle.kts
+.gitignore
+
+# Parser hooks and upstream parser bug fixes
+parser-core/src/main/kotlin/com/ritesh/parser/core/ParsedTransaction.kt
+parser-core/src/main/kotlin/com/ritesh/parser/core/bank/BankParserFactory.kt
+parser-core/src/main/kotlin/com/ritesh/parser/core/bank/BankParser.kt
+parser-core/src/main/kotlin/com/ritesh/parser/core/bank/BaseIndianBankParser.kt
+parser-core/src/main/kotlin/com/ritesh/parser/core/bank/JuspayParser.kt
+
+# Upstream test wiring bug (cases silently not run) — mechanical, 1 token per call
+parser-core/src/test/kotlin/com/ritesh/parser/core/test/ParserTestUtils.kt
+parser-core/src/test/kotlin/com/ritesh/parser/core/bank/*Test.kt
+
+# App hooks (filled in as phases land)
+app/src/main/java/com/ritesh/cashiro/data/manager/SmsTransactionProcessor.kt
+app/src/main/java/com/ritesh/cashiro/worker/OptimizedSmsReaderWorker.kt
+app/src/main/java/com/ritesh/cashiro/CashiroApplication.kt
+app/src/androidTest/java/com/ritesh/cashiro/ExampleInstrumentedTest.kt

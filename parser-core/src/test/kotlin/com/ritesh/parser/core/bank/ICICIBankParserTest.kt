@@ -159,7 +159,7 @@ class ICICIBankParserTest {
             "HDFC" to false
         )
 
-        ParserTestUtils.runTestSuite(
+        ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,
@@ -221,7 +221,7 @@ class ICICIBankParserTest {
             )
         )
 
-        ParserTestUtils.runTestSuite(
+        ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             suiteName = "ICICI Bank UPI Debit Transactions"

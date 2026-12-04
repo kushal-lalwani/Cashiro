@@ -89,7 +89,7 @@ class SouthIndianBankParserTest {
             "AX-HDFC-S" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser = parser,
             testCases = testCases,
             handleCases = handleChecks,
@@ -116,7 +116,7 @@ class SouthIndianBankParserTest {
             )
         )
 
-        ParserTestUtils.runFactoryTestSuite(cases, "Factory smoke tests - South Indian Bank")
+        ParserTestUtils.runFactoryTestSuiteAndAssert(cases, "Factory smoke tests - South Indian Bank")
 
     }
 }

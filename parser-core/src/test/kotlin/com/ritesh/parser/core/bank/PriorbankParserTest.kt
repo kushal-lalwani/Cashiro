@@ -74,7 +74,7 @@ class PriorbankParserTest {
         )
 
         val result =
-            ParserTestUtils.runTestSuite(parser, testCases, handleCases, "Priorbank Parser Tests")
+            ParserTestUtils.runTestSuiteAndAssert(parser, testCases, handleCases, "Priorbank Parser Tests")
 
     }
 }

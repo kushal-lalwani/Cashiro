@@ -117,7 +117,7 @@ class AlinmaBankParserTest {
         )
 
         val result =
-            ParserTestUtils.runTestSuite(parser, testCases, handleCases, "Alinma Bank Parser Tests")
+            ParserTestUtils.runTestSuiteAndAssert(parser, testCases, handleCases, "Alinma Bank Parser Tests")
 
     }
 }

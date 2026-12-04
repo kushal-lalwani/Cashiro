@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 rootProject.name = "cashiro-beta"
 include(":app")
 include(":parser-core")
+include(":fork-core")

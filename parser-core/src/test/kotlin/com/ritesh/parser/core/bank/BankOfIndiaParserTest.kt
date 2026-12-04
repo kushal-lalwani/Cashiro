@@ -75,7 +75,7 @@ class BankOfIndiaParserTest {
             "" to false
         )
 
-        val result = ParserTestUtils.runTestSuite(
+        val result = ParserTestUtils.runTestSuiteAndAssert(
             parser,
             testCases,
             handleCases,
