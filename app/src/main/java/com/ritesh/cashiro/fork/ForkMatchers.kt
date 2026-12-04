@@ -65,11 +65,22 @@ class ForkMatchers @Inject constructor(
             .map { it.toLedger() }
             .sortedBy { it.dateTime }
         if (rows.isEmpty()) return
+        // Load fork state once and keep it current in memory (a first scan can hold thousands of rows).
+        val base = context()
+        val metas = base.state.metaById.toMutableMap()
+        val links = forkDb.ledgerDao().allLinks().map { it.toCore() }.toMutableList()
+        var state = base.state
         for ((i, txn) in rows.withIndex()) {
-            val ctx = context()
-            if (ctx.state.linksOf(txn.id).isNotEmpty()) continue
-            val window = neighbourhood(rows, i)
-            apply(engine.match(txn, window, ctx), ctx)
+            if (state.linksOf(txn.id).isNotEmpty()) continue
+            val ctx = base.copy(state = state)
+            val applied = apply(engine.match(txn, neighbourhood(rows, i), ctx), ctx)
+            if (applied.isNotEmpty()) {
+                applied.forEach { o ->
+                    links += o.link
+                    o.metas.forEach { m -> if (metas[m.txnId]?.source != MatchSource.MANUAL) metas[m.txnId] = m }
+                }
+                state = SpendPolicy.State(metas.values, links)
+            }
         }
     }
 
@@ -103,15 +114,18 @@ class ForkMatchers @Inject constructor(
             .query("SELECT DISTINCT bank_name, account_last4 FROM account_balances WHERE is_credit_card = 1")
             .use { c -> buildSet { while (c.moveToNext()) add(LedgerTxn.accountKey(c.getString(0), c.getString(1))) } }
 
-    private suspend fun apply(outcomes: List<MatchingEngine.Outcome>, ctx: MatchingEngine.Context) {
+    /** Persists outcomes; returns the links that were actually inserted. */
+    private suspend fun apply(outcomes: List<MatchingEngine.Outcome>, ctx: MatchingEngine.Context): List<MatchingEngine.Outcome.Link> {
         val ledger = forkDb.ledgerDao()
         val reviews = forkDb.reviewDao()
+        val inserted = mutableListOf<MatchingEngine.Outcome.Link>()
         for (o in outcomes) when (o) {
             is MatchingEngine.Outcome.Link -> {
                 val hashes = o.metas.associate { it.txnId to it.hash }
                 val fromHash = hashes[o.link.fromId] ?: transactionDao.getTransactionById(o.link.fromId)?.transactionHash ?: continue
                 val toHash = hashes[o.link.toId] ?: transactionDao.getTransactionById(o.link.toId)?.transactionHash ?: continue
                 if (ledger.insertLink(o.link.toEntity(fromHash, toHash)) == -1L) continue
+                inserted += o
                 o.metas.forEach { m ->
                     val existing = ctx.state.metaById[m.txnId]
                     when {
@@ -135,6 +149,7 @@ class ForkMatchers @Inject constructor(
                 )
             )
         }
+        return inserted
     }
 
     companion object {
