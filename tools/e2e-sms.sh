@@ -6,6 +6,8 @@
 #   4. dump pulled and checked against the spec's acceptance tests (tools/e2e_check.py)
 #
 #   tools/e2e-sms.sh [apk]      (default: app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk)
+#   E2E_INGEST=direct tools/e2e-sms.sh   feed SMS through the receiver's processing path instead of the inbox
+#                                        (Android 17 hides provider-inserted SMS from other apps); skips the resync phase
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 PKG=com.ritesh.cashiro.kushal
@@ -26,8 +28,14 @@ adb shell content delete --uri content://sms >/dev/null 2>&1 || true
 
 now_ms=$(( $(date +%s) * 1000 ))
 # sms <minutes-ago> <sender> <body>   (bodies must not contain single quotes)
+MODE="${E2E_INGEST:-inbox}"
 sms() {
   local ts=$(( now_ms - $1 * 60 * 1000 ))
+  if [ "$MODE" = direct ]; then
+    adb shell "am broadcast -n $RECV -a com.ritesh.cashiro.fork.DEBUG_INGEST --es sender $2 --es body '$3' --el ts $ts" >/dev/null
+    sleep 1
+    return
+  fi
   local body="${3//:/\\:}"   # the content tool splits bindings on ':'
   adb shell "content insert --uri content://sms/inbox --bind address:s:$2 --bind body:s:'$body' --bind date:l:$ts --bind date_sent:l:$ts --bind read:i:1 --bind type:i:1" >/dev/null
 }
@@ -81,11 +89,19 @@ dump() {
 }
 
 # Start the app once (initialises Hilt/WorkManager), then scan.
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-sleep 5
-scan false
+if [ "$MODE" = direct ]; then
+  sleep 3
+  adb shell am broadcast -n "$RECV" -a com.ritesh.cashiro.fork.DEBUG_SCAN_DONE >/dev/null
+  sleep 4
+else
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 5
+  scan false
+fi
 dump "$OUT/fork-dump.json"
 python3 -I tools/e2e_check.py "$OUT/fork-dump.json"
+
+[ "$MODE" = direct ] && exit 0
 
 # Phase 2: a manual override, then a FULL resync; the override (and the row) must survive.
 tea_id=$(python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));print([r['id'] for r in d['rows'] if r['amount']=='250.00'][0])" "$OUT/fork-dump.json")

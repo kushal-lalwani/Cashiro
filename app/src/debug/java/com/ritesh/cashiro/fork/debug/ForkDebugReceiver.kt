@@ -42,6 +42,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
         fun ledger(): ForkLedger
         fun actions(): com.ritesh.cashiro.fork.ForkActions
         fun accounts(): com.ritesh.cashiro.fork.ForkAccounts
+        fun smsProcessor(): com.ritesh.cashiro.data.manager.SmsTransactionProcessor
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -52,6 +53,12 @@ class ForkDebugReceiver : BroadcastReceiver() {
                     ACTION_SCAN -> scan(context, intent.getBooleanExtra("force", false))
                     ACTION_DUMP -> dump(context)
                     ACTION_OPEN -> open(intent.getStringExtra("route").orEmpty())
+                    // Same parse + save path as the real-time SMS receiver (for devices where test SMS cannot be
+                    // injected into the inbox, e.g. Android 17 hides provider-inserted messages from other apps).
+                    ACTION_INGEST -> EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).smsProcessor()
+                        .processAndSaveTransaction(intent.getStringExtra("sender")!!, intent.getStringExtra("body")!!, intent.getLongExtra("ts", System.currentTimeMillis()))
+                        .also { Log.d(TAG, "ingest: ${it.success} ${it.reason ?: ""}") }
+                    ACTION_SCAN_DONE -> ForkHooks.onScanCompleted()
                     ACTION_KIND -> EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).actions()
                         .setKind(intent.getLongExtra("id", -1), com.ritesh.cashiro.fork.core.TxnKind.valueOf(intent.getStringExtra("kind")!!))
                 }
@@ -133,5 +140,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
         const val ACTION_DUMP = "com.ritesh.cashiro.fork.DEBUG_DUMP"
         const val ACTION_OPEN = "com.ritesh.cashiro.fork.DEBUG_OPEN"
         const val ACTION_KIND = "com.ritesh.cashiro.fork.DEBUG_KIND"
+        const val ACTION_INGEST = "com.ritesh.cashiro.fork.DEBUG_INGEST"
+        const val ACTION_SCAN_DONE = "com.ritesh.cashiro.fork.DEBUG_SCAN_DONE"
     }
 }
