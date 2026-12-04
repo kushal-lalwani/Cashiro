@@ -1,0 +1,58 @@
+name: Fork CI
+
+on:
+  push:
+    branches: [ "fork/**" ]
+  pull_request:
+    branches: [ "fork/**" ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Patch budget (upstream files touched must be allow-listed)
+        run: |
+          git remote add upstream https://github.com/ritesh-kanwar/Cashiro.git || true
+          git fetch --no-tags upstream main
+          tools/check-upstream-diff.sh upstream/main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: SMS masking self-test
+        run: python3 tools/sms-mask/mask_sms.py --self-test
+
+      - name: Private fixtures (optional)
+        if: ${{ env.FIXTURES_KEY != '' }}
+        env:
+          FIXTURES_KEY: ${{ secrets.FIXTURES_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh && echo "$FIXTURES_KEY" > ~/.ssh/fixtures && chmod 600 ~/.ssh/fixtures
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/fixtures -o StrictHostKeyChecking=accept-new" \
+            git clone --depth 1 git@github.com:${{ github.repository_owner }}/cashiro-fixtures.git ../cashiro-fixtures
+          echo "FIXTURES_ARG=-PfixturesDir=$(realpath ../cashiro-fixtures)" >> "$GITHUB_ENV"
+
+      - name: JVM tests
+        run: ./gradlew :parser-core:test :fork-core:test :app:testFdroidDebugUnitTest ${FIXTURES_ARG:-} --continue
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleFdroidDebug
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports
+          path: |
+            parser-core/build/reports/tests
+            fork-core/build/reports/tests
+            app/build/reports/tests
