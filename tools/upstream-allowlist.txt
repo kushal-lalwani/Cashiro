@@ -31,3 +31,8 @@ app/src/main/java/com/ritesh/cashiro/presentation/ui/features/transactions/Trans
 app/src/main/java/com/ritesh/cashiro/presentation/ui/features/analytics/AnalyticsViewModel.kt
 app/src/main/java/com/ritesh/cashiro/presentation/ui/features/profile/ProfileViewModel.kt
 parser-core/src/main/kotlin/com/ritesh/parser/core/bank/SBIBankParser.kt
+
+# UI entry points: one line each
+app/src/main/java/com/ritesh/cashiro/presentation/navigation/CashiroNavHost.kt
+app/src/main/java/com/ritesh/cashiro/presentation/ui/features/transactions/TransactionDetailScreen.kt
+app/src/main/java/com/ritesh/cashiro/presentation/ui/features/settings/SettingsScreen.kt

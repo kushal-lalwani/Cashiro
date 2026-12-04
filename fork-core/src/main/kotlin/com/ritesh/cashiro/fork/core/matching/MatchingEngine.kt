@@ -191,14 +191,14 @@ class MatchingEngine(private val config: Config = Config()) {
 
     private fun cardPayment(txn: LedgerTxn, others: List<LedgerTxn>, ctx: Context): List<Outcome> {
         if (isLinked(txn, LinkType.CARD_PAYMENT, ctx)) return emptyList()
-        val isCardSide = txn.accountKey in ctx.cardAccounts || txn.direction == Direction.CREDIT
+        val isCardSide = cardEvidence(txn, ctx)
         val candidates = others.filter { o ->
             o.amount.compareTo(txn.amount) == 0 &&
                 within(o.dateTime, txn.dateTime, config.cardPaymentWindow) &&
                 !isLinked(o, LinkType.CARD_PAYMENT, ctx) &&
                 !never(txn, o, LinkType.CARD_PAYMENT, ctx) &&
-                if (isCardSide) o.direction == Direction.DEBIT && o.accountKey !in ctx.cardAccounts
-                else o.direction == Direction.CREDIT && (o.accountKey in ctx.cardAccounts || ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT)
+                if (isCardSide) !cardEvidence(o, ctx) && o.direction == Direction.DEBIT && ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT
+                else cardEvidence(o, ctx) && (o.accountKey in ctx.cardAccounts || ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT)
         }
         val pick = candidates.filter { ctx.state.metaById[it.id]?.tag == KindTag.CARD_PAYMENT }.singleOrNull()
             ?: candidates.singleOrNull()
@@ -216,6 +216,13 @@ class MatchingEngine(private val config: Config = Config()) {
             else -> emptyList()
         }
     }
+
+    /**
+     * Card-side evidence of a bill payment: a row on the card account, or a confirmation that names the card
+     * (e.g. CRED's "credited towards your X Credit Card", recorded as `counterAccount`).
+     */
+    private fun cardEvidence(t: LedgerTxn, ctx: Context): Boolean =
+        t.accountKey in ctx.cardAccounts || ctx.state.metaById[t.id]?.counterAccount != null
 
     // ---------- helpers ----------
 

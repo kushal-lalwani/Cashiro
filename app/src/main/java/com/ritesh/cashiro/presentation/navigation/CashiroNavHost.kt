@@ -124,6 +124,7 @@ import dev.chrisbanes.haze.HazeEffectScope
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import com.ritesh.cashiro.fork.ui.forkGraph
 
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalHazeApi::class)
 @Composable
@@ -180,6 +181,7 @@ fun CashiroNavHost(
             .background(MaterialTheme.colorScheme.background)
     ) {
         SharedTransitionLayout {
+            com.ritesh.cashiro.fork.ui.ForkNavigatorEffect(navController) // Cashiro fork
             NavHost(
                 navController = navController,
                 startDestination = stableStartDestination,
@@ -289,6 +291,8 @@ fun CashiroNavHost(
                         onNavigateBack = { navController.safePopBackStack() }
                     )
                 }
+
+                forkGraph(navController) // Cashiro fork screens
 
                 /* SETTINGS & SUB-SCREENS ---- */
                 composable<Settings>(

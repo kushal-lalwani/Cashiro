@@ -30,6 +30,7 @@ class ForkIngest @Inject constructor(
         try {
             val row = entity.copy(id = rowId)
             recordHint(row, parsed?.kindHint)
+            matchers.attributeCardConfirmation(row)
             matchers.onInserted(row)
         } catch (e: Exception) {
             Log.e(TAG, "fork ingest failed for $rowId", e)

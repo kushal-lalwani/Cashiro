@@ -39,6 +39,7 @@ fun TxnMetaEntity.toCore(): TxnMeta = TxnMeta(
     status = runCatching { TxnStatus.valueOf(status) }.getOrDefault(TxnStatus.NONE),
     pendingAmount = pendingAmount,
     statusSince = statusSince,
+    counterAccount = counterAccount,
 )
 
 fun TxnLinkEntity.toCore(): TxnLink = TxnLink(

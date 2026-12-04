@@ -557,6 +557,7 @@ fun SettingsScreen(
                         padding = PaddingValues(0.dp)
                     )
 
+                    com.ritesh.cashiro.fork.ui.ForkSettingsEntry() // Cashiro fork
                     // Lendings & Borrowings (Khata)
                     ListItem(
                         headline = {

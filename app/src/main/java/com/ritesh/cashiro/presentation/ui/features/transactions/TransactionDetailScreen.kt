@@ -754,6 +754,7 @@ fun SharedTransitionScope.TransactionDetailScreen(
                                         )
                                     }
                                 )
+                                com.ritesh.cashiro.fork.ui.ForkTransactionMenuItem(transactionId) { showMoreMenu = false } // Cashiro fork
                             }
                         }
                     }

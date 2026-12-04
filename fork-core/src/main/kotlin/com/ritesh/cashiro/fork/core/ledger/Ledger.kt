@@ -64,6 +64,8 @@ data class TxnMeta(
     /** Amount a pending reversal/refund is expected to return (partial allowed). */
     val pendingAmount: BigDecimal? = null,
     val statusSince: LocalDateTime? = null,
+    /** Other account of a one-sided transfer / card payment (account key), when known. */
+    val counterAccount: String? = null,
 )
 
 enum class TxnStatus { NONE, REVERSAL_PENDING, REFUND_PENDING }

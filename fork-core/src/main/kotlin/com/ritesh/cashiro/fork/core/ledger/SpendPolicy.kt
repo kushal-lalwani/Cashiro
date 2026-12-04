@@ -128,33 +128,53 @@ class SpendPolicy(
     }
 
     /**
-     * Amount owed on each credit card: card spends − card refunds/reversals − bill payments received.
-     * Keyed by card account key. Interest/fees are card EXPENSE rows, so they are included.
+     * Amount owed on each credit card: card spends − card refunds/reversals − bill payments.
+     *
+     * One bill payment can appear as up to three SMS (bank debit, CRED confirmation, card "payment received").
+     * Rows linked by CARD_PAYMENT links form one payment event, counted once, against the card identified by a
+     * row on the card account or by a row's `counterAccount`. Interest/fees are card EXPENSE rows (included).
      */
     fun cardOwed(txns: List<LedgerTxn>, state: State, cardAccounts: Set<String>): Map<String, BigDecimal> {
         val owed = cardAccounts.associateWith { BigDecimal.ZERO }.toMutableMap()
+        val byId = txns.associateBy { it.id }
+        // Spends and refunds booked on the card itself.
         for (t in txns) {
-            val key = t.accountKey
-            if (key !in cardAccounts) continue
-            val kind = kindOf(t, state)
-            val delta = when {
-                kind == TxnKind.EXPENSE -> t.amount
-                kind == TxnKind.REFUND || kind == TxnKind.REVERSAL -> t.amount.negate()
-                kind == TxnKind.TRANSFER && t.direction == Direction.CREDIT -> t.amount.negate() // payment received
+            if (t.accountKey !in cardAccounts) continue
+            val delta = when (kindOf(t, state)) {
+                TxnKind.EXPENSE -> t.amount
+                TxnKind.REFUND, TxnKind.REVERSAL -> t.amount.negate()
                 else -> BigDecimal.ZERO
             }
-            owed[key] = owed.getValue(key) + delta
+            owed[t.accountKey] = owed.getValue(t.accountKey) + delta
         }
-        // Bank-side bill payments linked to a card with no card-side SMS.
-        for (t in txns) {
-            val links = state.linksFrom[t.id].orEmpty().filter { it.type == LinkType.CARD_PAYMENT }
-            for (l in links) {
-                val cardKey = txns.firstOrNull { it.id == l.toId }?.accountKey ?: continue
-                if (cardKey in cardAccounts && txns.none { it.id == l.toId && it.direction == Direction.CREDIT }) {
-                    owed[cardKey] = owed.getValue(cardKey) - l.amount
-                }
+        // Payment events.
+        val paymentIds = txns.filter { isCardPayment(it, state, cardAccounts) }.map { it.id }.toSet()
+        val seen = HashSet<Long>()
+        for (id in paymentIds) {
+            if (!seen.add(id)) continue
+            val component = mutableListOf(id)
+            var i = 0
+            while (i < component.size) {
+                state.linksOf(component[i]).filter { it.type == LinkType.CARD_PAYMENT }
+                    .flatMap { listOf(it.fromId, it.toId) }
+                    .filter { it in byId && seen.add(it) }
+                    .forEach { component += it }
+                i++
             }
+            val rows = component.mapNotNull { byId[it] }
+            val card = rows.firstOrNull { it.accountKey in cardAccounts }?.accountKey
+                ?: rows.firstNotNullOfOrNull { state.metaById[it.id]?.counterAccount?.takeIf { c -> c in cardAccounts } }
+                ?: continue
+            val amount = rows.maxOf { it.amount }
+            owed[card] = owed.getValue(card) - amount
         }
         return owed
+    }
+
+    private fun isCardPayment(t: LedgerTxn, state: State, cardAccounts: Set<String>): Boolean {
+        val meta = state.metaById[t.id]
+        if (meta?.tag == KindTag.CARD_PAYMENT) return true
+        // A credit on a card account classified as a transfer is a payment received.
+        return t.accountKey in cardAccounts && kindOf(t, state) == TxnKind.TRANSFER && t.direction == Direction.CREDIT
     }
 }

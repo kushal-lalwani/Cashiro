@@ -49,6 +49,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
                 when (intent.action) {
                     ACTION_SCAN -> scan(context, intent.getBooleanExtra("force", false))
                     ACTION_DUMP -> dump(context)
+                    ACTION_OPEN -> open(intent.getStringExtra("route").orEmpty())
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "debug action failed", e)
@@ -67,6 +68,19 @@ class ForkDebugReceiver : BroadcastReceiver() {
         WorkManager.getInstance(context)
             .enqueueUniqueWork(OptimizedSmsReaderWorker.WORK_NAME, ExistingWorkPolicy.REPLACE, request)
         Log.d(TAG, "scan enqueued force=$force")
+    }
+
+    private fun open(route: String) {
+        val target: Any = when {
+            route == "review" -> com.ritesh.cashiro.fork.ui.ForkReview
+            route.startsWith("txn:") -> com.ritesh.cashiro.fork.ui.ForkTransaction(route.removePrefix("txn:").toLong())
+            route == "accounts" -> com.ritesh.cashiro.fork.ui.ForkAccounts
+            route == "ipos" -> com.ritesh.cashiro.fork.ui.ForkIpos
+            route == "sips" -> com.ritesh.cashiro.fork.ui.ForkSips
+            route == "settings" -> com.ritesh.cashiro.fork.ui.ForkSettings
+            else -> com.ritesh.cashiro.fork.ui.ForkHub
+        }
+        com.ritesh.cashiro.fork.ui.ForkNavigator.open(target)
     }
 
     private suspend fun dump(context: Context) {
@@ -106,5 +120,6 @@ class ForkDebugReceiver : BroadcastReceiver() {
         private const val TAG = "ForkDebug"
         const val ACTION_SCAN = "com.ritesh.cashiro.fork.DEBUG_SCAN"
         const val ACTION_DUMP = "com.ritesh.cashiro.fork.DEBUG_DUMP"
+        const val ACTION_OPEN = "com.ritesh.cashiro.fork.DEBUG_OPEN"
     }
 }

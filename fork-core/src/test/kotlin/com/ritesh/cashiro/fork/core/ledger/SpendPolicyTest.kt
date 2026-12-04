@@ -56,11 +56,35 @@ class SpendPolicyTest {
     fun `bank-side card payment without card SMS still clears the bucket`() {
         val swipe = txn(1000, UpstreamType.CREDIT, bank = "HDFC Card", last4 = "4321")
         val partial = txn(400, UpstreamType.EXPENSE)
-        val state = SpendPolicy.State(listOf(meta(partial, TxnKind.TRANSFER, KindTag.CARD_PAYMENT)),
-            listOf(TxnLink(partial.id, swipe.id, LinkType.CARD_PAYMENT, bd(400), MatchSource.MANUAL)))
+        val state = SpendPolicy.State(
+            listOf(meta(partial, TxnKind.TRANSFER, KindTag.CARD_PAYMENT).copy(counterAccount = swipe.accountKey)),
+            emptyList(),
+        )
         val all = listOf(swipe, partial)
         assertMoney(1000, policy.totals(all, state).spend)
         assertMoney(600, policy.cardOwed(all, state, setOf(swipe.accountKey)).getValue(swipe.accountKey))
+    }
+
+    @Test
+    fun `bank debit, CRED confirmation and card credit count as one payment`() {
+        val swipe = txn(2000, UpstreamType.CREDIT, bank = "Axis Card", last4 = "9999")
+        val bankDebit = txn(2000, UpstreamType.EXPENSE)
+        val cred = txn(2000, UpstreamType.TRANSFER, bank = "CRED", last4 = "")
+        val cardCredit = txn(2000, UpstreamType.INCOME, bank = "Axis Card", last4 = "9999")
+        val state = SpendPolicy.State(
+            listOf(
+                meta(bankDebit, TxnKind.TRANSFER, KindTag.CARD_PAYMENT),
+                meta(cred, TxnKind.TRANSFER, KindTag.CARD_PAYMENT).copy(counterAccount = swipe.accountKey),
+                meta(cardCredit, TxnKind.TRANSFER, KindTag.CARD_PAYMENT),
+            ),
+            listOf(
+                TxnLink(bankDebit.id, cred.id, LinkType.CARD_PAYMENT, bd(2000), MatchSource.AUTO),
+                TxnLink(bankDebit.id, cardCredit.id, LinkType.CARD_PAYMENT, bd(2000), MatchSource.AUTO),
+            ),
+        )
+        val all = listOf(swipe, bankDebit, cred, cardCredit)
+        assertMoney(2000, policy.totals(all, state).spend)
+        assertMoney(0, policy.cardOwed(all, state, setOf(swipe.accountKey)).getValue(swipe.accountKey))
     }
 
     @Test

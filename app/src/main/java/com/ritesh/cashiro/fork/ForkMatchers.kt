@@ -45,6 +45,19 @@ class ForkMatchers @Inject constructor(
         apply(engine.match(row.toLedger(), nearby, ctx), ctx)
     }
 
+    /**
+     * A card-payment confirmation with no account of its own (e.g. CRED: "credited towards your HDFC Credit Card")
+     * is attributed to the single card account of that bank, so the card's amount owed is cleared.
+     */
+    suspend fun attributeCardConfirmation(row: TransactionEntity) {
+        val meta = forkDb.ledgerDao().meta(row.id) ?: return
+        if (meta.tag != "CARD_PAYMENT" || meta.counterAccount != null || !row.accountNumber.isNullOrBlank()) return
+        val bank = Regex("""(?i)^\s*([A-Za-z]+)""").find(row.merchantName.substringBefore("Credit Card"))?.groupValues?.get(1) ?: return
+        val cards = creditCardAccounts() + forkDb.accountDao().allProfiles().filter { it.role == "CREDIT_CARD" }.map { it.accountKey }
+        val match = cards.filter { it.startsWith(bank, ignoreCase = true) }.distinct().singleOrNull() ?: return
+        forkDb.ledgerDao().upsertMeta(meta.copy(counterAccount = match))
+    }
+
     /** After an inbox scan: one chronological pass over everything (order-independent result). */
     suspend fun onBatch() {
         val rows = transactionDao.getTransactionsBetweenDatesList(LocalDateTime.of(2000, 1, 1, 0, 0), LocalDateTime.now().plusDays(1))
@@ -101,7 +114,11 @@ class ForkMatchers @Inject constructor(
                 if (ledger.insertLink(o.link.toEntity(fromHash, toHash)) == -1L) continue
                 o.metas.forEach { m ->
                     val existing = ctx.state.metaById[m.txnId]
-                    if (existing?.source != MatchSource.MANUAL) ledger.upsertMeta(m.toEntity())
+                    when {
+                        existing?.source != MatchSource.MANUAL -> ledger.upsertMeta(m.toEntity())
+                        // A manual "reversal/refund pending" is settled by the arriving credit: keep the user's kind.
+                        existing.status != m.status -> ledger.upsertMeta(existing.copy(status = m.status, pendingAmount = m.pendingAmount).toEntity())
+                    }
                 }
                 listOf(o.link.fromId, o.link.toId).forEach { id ->
                     REVIEW_TYPES.forEach { type -> reviews.resolveByKey("$type:$id") }
@@ -135,5 +152,5 @@ fun TxnLink.toEntity(fromHash: String, toHash: String) = TxnLinkEntity(
 
 fun TxnMeta.toEntity() = TxnMetaEntity(
     txnId = txnId, txnHash = hash, kind = kind.name, tag = tag?.name, source = source.name, status = status.name,
-    pendingAmount = pendingAmount, statusSince = statusSince, updatedAt = LocalDateTime.now(),
+    pendingAmount = pendingAmount, statusSince = statusSince, counterAccount = counterAccount, updatedAt = LocalDateTime.now(),
 )
