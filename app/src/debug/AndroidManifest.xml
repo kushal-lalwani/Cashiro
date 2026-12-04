@@ -11,6 +11,7 @@
                 <action android:name="com.ritesh.cashiro.fork.DEBUG_SCAN" />
                 <action android:name="com.ritesh.cashiro.fork.DEBUG_DUMP" />
                 <action android:name="com.ritesh.cashiro.fork.DEBUG_OPEN" />
+                <action android:name="com.ritesh.cashiro.fork.DEBUG_KIND" />
             </intent-filter>
         </receiver>
     </application>

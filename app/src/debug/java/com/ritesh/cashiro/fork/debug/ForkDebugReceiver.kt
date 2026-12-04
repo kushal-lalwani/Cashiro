@@ -40,6 +40,8 @@ class ForkDebugReceiver : BroadcastReceiver() {
         fun transactionDao(): TransactionDao
         fun forkDb(): ForkDatabase
         fun ledger(): ForkLedger
+        fun actions(): com.ritesh.cashiro.fork.ForkActions
+        fun accounts(): com.ritesh.cashiro.fork.ForkAccounts
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,6 +52,8 @@ class ForkDebugReceiver : BroadcastReceiver() {
                     ACTION_SCAN -> scan(context, intent.getBooleanExtra("force", false))
                     ACTION_DUMP -> dump(context)
                     ACTION_OPEN -> open(intent.getStringExtra("route").orEmpty())
+                    ACTION_KIND -> EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).actions()
+                        .setKind(intent.getLongExtra("id", -1), com.ritesh.cashiro.fork.core.TxnKind.valueOf(intent.getStringExtra("kind")!!))
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "debug action failed", e)
@@ -89,12 +93,15 @@ class ForkDebugReceiver : BroadcastReceiver() {
         val effective = ForkHooks.effective(rows).associateBy { it.id }
         val snap = deps.ledger().snapshot.value
         val totals = snap.policy.totals(rows.map { it.toLedger() }, snap.state)
+        val cards = deps.accounts().cardAccounts().map { it.key }.toSet()
+        val owed = snap.policy.cardOwed(rows.map { it.toLedger() }, snap.state, cards)
         val out = JSONObject()
             .put("dumpedAt", LocalDateTime.now().toString())
             .put("totals", JSONObject()
                 .put("spend", totals.spend.toPlainString())
                 .put("income", totals.income.toPlainString())
                 .put("investment", totals.investment.toPlainString()))
+            .put("cardsOwed", JSONObject(owed.mapValues { it.value.toPlainString() }))
             .put("rows", JSONArray(rows.map { r ->
                 val e = effective.getValue(r.id)
                 JSONObject().put("id", r.id).put("hash", r.transactionHash).put("type", r.transactionType.name)
@@ -121,5 +128,6 @@ class ForkDebugReceiver : BroadcastReceiver() {
         const val ACTION_SCAN = "com.ritesh.cashiro.fork.DEBUG_SCAN"
         const val ACTION_DUMP = "com.ritesh.cashiro.fork.DEBUG_DUMP"
         const val ACTION_OPEN = "com.ritesh.cashiro.fork.DEBUG_OPEN"
+        const val ACTION_KIND = "com.ritesh.cashiro.fork.DEBUG_KIND"
     }
 }

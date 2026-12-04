@@ -23,15 +23,19 @@ class ForkIngest @Inject constructor(
     private val forkDb: ForkDatabase,
     private val transactionDao: TransactionDao,
     private val matchers: ForkMatchers,
+    private val trackers: ForkTrackers,
+    private val settings: ForkSettingsService,
 ) {
     private val mutex = Mutex()
 
     suspend fun onInserted(rowId: Long, entity: TransactionEntity, parsed: ParsedTransaction?) = mutex.withLock {
         try {
             val row = entity.copy(id = rowId)
+            settings.applyAliasesTo(row)
             recordHint(row, parsed?.kindHint)
             matchers.attributeCardConfirmation(row)
             matchers.onInserted(row)
+            if (row.smsBody == null || row.dateTime.isAfter(LocalDateTime.now().minusDays(2))) trackers.onRow(row)
         } catch (e: Exception) {
             Log.e(TAG, "fork ingest failed for $rowId", e)
         }
@@ -41,6 +45,7 @@ class ForkIngest @Inject constructor(
         try {
             rebindByHash()
             matchers.onBatch()
+            trackers.onBatch()
         } catch (e: Exception) {
             Log.e(TAG, "fork post-scan failed", e)
         }

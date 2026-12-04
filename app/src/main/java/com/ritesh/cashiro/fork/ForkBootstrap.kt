@@ -30,6 +30,7 @@ object ForkBootstrap {
                 ForkHooks.ledger = ep.ledger().also { it.start() }
                 ForkHooks.ingest = ep.ingest()
                 ForkHooks.resync = ep.resync()
+                ForkDailyWorker.schedule(context.applicationContext)
                 started = true
             } catch (e: Exception) {
                 // The app must keep working as plain upstream Cashiro if fork start-up fails.

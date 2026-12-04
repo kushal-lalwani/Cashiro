@@ -143,6 +143,8 @@ class SpendPolicy(
             val delta = when (kindOf(t, state)) {
                 TxnKind.EXPENSE -> t.amount
                 TxnKind.REFUND, TxnKind.REVERSAL -> t.amount.negate()
+                // Reconciliation adjustments: a debit raises what is owed, a credit lowers it.
+                TxnKind.ADJUSTMENT -> if (t.direction == Direction.DEBIT) t.amount else t.amount.negate()
                 else -> BigDecimal.ZERO
             }
             owed[t.accountKey] = owed.getValue(t.accountKey) + delta

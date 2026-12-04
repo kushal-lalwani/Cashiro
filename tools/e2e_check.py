@@ -5,6 +5,7 @@ import sys
 from decimal import Decimal
 
 dump = json.load(open(sys.argv[1]))
+after_resync = "--after-resync" in sys.argv
 if "error" in dump:
     print("dump error:", dump["error"])
     sys.exit(2)
@@ -71,9 +72,26 @@ check("emi: saved as expense", len(emi) == 1 and emi[0]["effType"] == "EXPENSE",
 # F. future notice
 check("future debit reminder not saved", len(by_amount(4321)) == 0, by_amount(4321))
 
-# Totals: spend = 250 (tea) + 1000 - 300 (refund) + 7777 (EMI) ; income 0 ; investment 2500
+# H. card bill via CRED: spend once, card owed back to zero
+card = by_amount(1500)
+check("card: swipe, bank debit and CRED confirmation saved", len(card) == 3, card)
+owed = dump.get("cardsOwed", {})
+axis = {k: v for k, v in owed.items() if k.lower().startswith("axis")}
+check("card: amount owed is zero after payment", len(axis) == 1 and Decimal(list(axis.values())[0]) == 0, owed)
+check("card: bill payment not counted as spend", sum(1 for r in card if r["effType"] in ("EXPENSE", "CREDIT")) == 1, card)
+
+# G. manual override after full resync
+tea = by_amount(250)
+if after_resync:
+    check("resync: manually re-classified row survived", len(tea) == 1, tea)
+    if tea:
+        m = meta.get(tea[0]["id"], {})
+        check("resync: manual kind kept (TRANSFER, MANUAL)", m.get("kind") == "TRANSFER" and m.get("source") == "MANUAL", m)
+
+# Totals: spend = 250 (tea) + 1000 - 300 (refund) + 7777 (EMI) + 1500 (card swipe); after resync tea is a transfer
 t = dump["totals"]
-check("totals: spend", Decimal(t["spend"]) == Decimal(250 + 1000 - 300 + 7777), t)
+expected_spend = (0 if after_resync else 250) + 1000 - 300 + 7777 + 1500
+check("totals: spend", Decimal(t["spend"]) == Decimal(expected_spend), t)
 check("totals: income", Decimal(t["income"]) == Decimal(0), t)
 check("totals: investment", Decimal(t["investment"]) == Decimal(2500), t)
 
