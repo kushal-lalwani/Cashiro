@@ -43,6 +43,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
         fun actions(): com.ritesh.cashiro.fork.ForkActions
         fun accounts(): com.ritesh.cashiro.fork.ForkAccounts
         fun smsProcessor(): com.ritesh.cashiro.data.manager.SmsTransactionProcessor
+        fun statementImport(): com.ritesh.cashiro.fork.ForkStatementImport
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -59,6 +60,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
                         .processAndSaveTransaction(intent.getStringExtra("sender")!!, intent.getStringExtra("body")!!, intent.getLongExtra("ts", System.currentTimeMillis()))
                         .also { Log.d(TAG, "ingest: ${it.success} ${it.reason ?: ""}") }
                     ACTION_SCAN_DONE -> ForkHooks.onScanCompleted()
+                    ACTION_IMPORT -> importStatement(context, intent.getStringExtra("path")!!, intent.getStringExtra("password"))
                     ACTION_KIND -> EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).actions()
                         .setKind(intent.getLongExtra("id", -1), com.ritesh.cashiro.fork.core.TxnKind.valueOf(intent.getStringExtra("kind")!!))
                 }
@@ -69,6 +71,27 @@ class ForkDebugReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+
+    /** Imports a statement file (path readable by the app) with default choices; result in files/fork-import.json. */
+    private suspend fun importStatement(context: Context, path: String, password: String?) {
+        val svc = EntryPointAccessors.fromApplication(context.applicationContext, Deps::class.java).statementImport()
+        val out = JSONObject()
+        when (val r = svc.read(File(path).readBytes(), File(path).name, password)) {
+            is com.ritesh.cashiro.fork.ForkStatementImport.ReadResult.Ok -> {
+                val p = svc.preview(r.statement, File(path).name)
+                val include = p.plan.filter { it.match is com.ritesh.cashiro.fork.core.statement.StatementImporter.Match.New && it.target != null }.map { it.index }.toSet()
+                out.put("source", r.statement.source).put("lines", r.statement.lines.size)
+                    .put("new", p.summary.new).put("duplicates", p.summary.duplicates).put("ambiguous", p.summary.ambiguous)
+                    .put("targets", JSONObject(p.targets.mapValues { (_, t) -> t?.let { "${it.bankName}|${it.last4}" } ?: JSONObject.NULL }))
+                val c = svc.commit(p, include)
+                out.put("imported", c.imported).put("enriched", c.enriched).put("failed", c.failed).put("skipped", c.skipped)
+                c.reconcile?.let { (k, a, b) -> out.put("reconcile", JSONObject().put("account", k).put("statement", a.toPlainString()).put("app", b?.toPlainString() ?: JSONObject.NULL)) }
+            }
+            else -> out.put("error", r.toString())
+        }
+        File(context.filesDir, "fork-import.json").writeText(out.toString(2))
+        Log.d(TAG, "import: $out")
     }
 
     private fun scan(context: Context, force: Boolean) {
@@ -89,6 +112,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
             route == "ipos" -> com.ritesh.cashiro.fork.ui.ForkIpos
             route == "sips" -> com.ritesh.cashiro.fork.ui.ForkSips
             route == "settings" -> com.ritesh.cashiro.fork.ui.ForkSettings
+            route == "import" -> com.ritesh.cashiro.fork.ui.ForkImport
             else -> com.ritesh.cashiro.fork.ui.ForkHub
         }
         com.ritesh.cashiro.fork.ui.ForkNavigator.open(target)
@@ -142,5 +166,6 @@ class ForkDebugReceiver : BroadcastReceiver() {
         const val ACTION_KIND = "com.ritesh.cashiro.fork.DEBUG_KIND"
         const val ACTION_INGEST = "com.ritesh.cashiro.fork.DEBUG_INGEST"
         const val ACTION_SCAN_DONE = "com.ritesh.cashiro.fork.DEBUG_SCAN_DONE"
+        const val ACTION_IMPORT = "com.ritesh.cashiro.fork.DEBUG_IMPORT"
     }
 }

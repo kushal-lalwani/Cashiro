@@ -15,6 +15,7 @@ import com.ritesh.cashiro.fork.data.NeverMatchEntity
 import com.ritesh.cashiro.fork.data.ReconciliationLogEntity
 import com.ritesh.cashiro.fork.data.ReviewItemEntity
 import com.ritesh.cashiro.fork.data.SipPlanEntity
+import com.ritesh.cashiro.fork.data.StatementRecordEntity
 import com.ritesh.cashiro.fork.data.TxnLinkEntity
 import com.ritesh.cashiro.fork.data.TxnMetaEntity
 import java.time.LocalDate
@@ -45,6 +46,7 @@ class ForkBackup @Inject constructor(
         val aliases: List<MerchantAliasEntity> = emptyList(),
         val reviews: List<ReviewItemEntity> = emptyList(),
         val settings: List<ForkSettingEntity> = emptyList(),
+        val statements: List<StatementRecordEntity>? = emptyList(),
     )
 
     @Volatile private var pending: Snapshot? = null
@@ -59,7 +61,7 @@ class ForkBackup @Inject constructor(
         val snap = Snapshot(
             meta = l.allMeta(), links = l.allLinks(), neverMatch = l.allNeverMatch(), profiles = a.allProfiles(),
             reconciliations = a.allReconciliations(), ipos = t.allIpos(), sips = t.allSips(), aliases = t.allAliases(),
-            reviews = r.all(), settings = r.allSettings(),
+            reviews = r.all(), settings = r.allSettings(), statements = forkDb.statementDao().all(),
         )
         zip.putNextEntry(ZipEntry(ENTRY))
         zip.write(gson.toJson(snap).toByteArray())
@@ -97,6 +99,8 @@ class ForkBackup @Inject constructor(
             snap.aliases.forEach { t.upsertAlias(it) }
             snap.reviews.filter { !it.resolved }.forEach { r.insert(it.copy(id = 0)) }
             snap.settings.forEach { r.putSetting(it) }
+            val seen = forkDb.statementDao().all().map { it.source to it.importedAt }.toSet()
+            forkDb.statementDao().insertAll(snap.statements.orEmpty().filter { replace || (it.source to it.importedAt) !in seen }.map { it.copy(id = 0) })
         }
         ingest.onScanCompleted() // re-bind ids by hash, drop orphans, re-run matching
     }

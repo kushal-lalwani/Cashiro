@@ -156,13 +156,13 @@ class ReconcileViewModel @Inject constructor(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ReconcileScreen(accountKey: String, onBack: () -> Unit, vm: ReconcileViewModel = hiltViewModel()) {
+fun ReconcileScreen(accountKey: String, onBack: () -> Unit, prefill: String? = null, vm: ReconcileViewModel = hiltViewModel()) {
     LaunchedEffect(accountKey) { vm.load(accountKey) }
     val state by vm.state.collectAsState()
     val history by vm.history.collectAsState(initial = emptyList())
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it); vm.messageShown() } }
-    var entered by remember { mutableStateOf("") }
+    var entered by remember { mutableStateOf(prefill.orEmpty()) }
     val isCard = state.account?.role == "CREDIT_CARD"
 
     ForkScaffold(title = "Reconcile", onBack = onBack, snackbar = snackbar) {

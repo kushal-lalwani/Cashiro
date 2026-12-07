@@ -149,3 +149,29 @@ data class ForkSettingEntity(
     @PrimaryKey @ColumnInfo(name = "key") val key: String,
     @ColumnInfo(name = "value") val value: String,
 )
+
+/** One imported statement: period and summary figures (card cycle view, reconciliation, re-import detection). */
+@Entity(tableName = "statement_record", indices = [Index("account_key")])
+data class StatementRecordEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    /** "bank|last4" of the statement's own account; empty for payments-app statements spanning several accounts. */
+    @ColumnInfo(name = "account_key") val accountKey: String,
+    /** Parser id: bank-pdf, card-pdf, paytm, gpay, table. */
+    @ColumnInfo(name = "source") val source: String,
+    /** BANK, CARD, UPI_APP */
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "file_name") val fileName: String?,
+    @ColumnInfo(name = "period_from") val periodFrom: LocalDate?,
+    @ColumnInfo(name = "period_to") val periodTo: LocalDate?,
+    @ColumnInfo(name = "statement_date") val statementDate: LocalDate?,
+    @ColumnInfo(name = "due_date") val dueDate: LocalDate?,
+    @ColumnInfo(name = "total_due") val totalDue: BigDecimal?,
+    @ColumnInfo(name = "min_due") val minDue: BigDecimal?,
+    @ColumnInfo(name = "credit_limit") val creditLimit: BigDecimal?,
+    @ColumnInfo(name = "opening_balance") val openingBalance: BigDecimal?,
+    @ColumnInfo(name = "closing_balance") val closingBalance: BigDecimal?,
+    @ColumnInfo(name = "line_count") val lineCount: Int,
+    @ColumnInfo(name = "imported_count") val importedCount: Int,
+    @ColumnInfo(name = "duplicate_count") val duplicateCount: Int,
+    @ColumnInfo(name = "imported_at") val importedAt: LocalDateTime,
+)

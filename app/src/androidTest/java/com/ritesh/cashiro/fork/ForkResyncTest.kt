@@ -51,6 +51,7 @@ class ForkResyncTest {
         transactionType = TransactionType.EXPENSE,
         dateTime = smsTime,
         smsBody = if (sms) "Rs 100 debited" else null,
+        smsSender = if (sms) "AX-TESTBK" else null,
         bankName = "Bank",
         accountNumber = "1111",
         transactionHash = hash,

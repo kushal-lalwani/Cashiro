@@ -53,11 +53,14 @@ class ForkResync @Inject constructor(
     companion object {
         private const val TAG = "ForkResync"
 
-        // ISO-8601 timestamps compare correctly as text. SMS rows are inserted with updated_at = SMS time
+        // Only SMS rows are re-created by a rescan: statement imports (fork sender STATEMENT-*, upstream PDF import
+        // with no sender) are kept. ISO-8601 timestamps compare correctly as text. SMS rows are inserted with updated_at = SMS time
         // (< created_at); any user edit sets updated_at = now (> created_at).
         internal val DELETE_REPARSEABLE_TRANSACTIONS = """
             DELETE FROM transactions
             WHERE sms_body IS NOT NULL
+              AND sms_sender IS NOT NULL
+              AND sms_sender NOT LIKE 'STATEMENT-%'
               AND is_deleted = 0
               AND is_sample = 0
               AND updated_at <= created_at

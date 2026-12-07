@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +101,7 @@ fun ForkHubScreen(onBack: () -> Unit, open: (Any) -> Unit, vm: ForkHubViewModel 
         }
         val items = listOf(
             HubItem("Needs attention", if (reviews == 0) "Nothing to review" else "$reviews item(s) to confirm", Icons.Rounded.NotificationsActive, ForkReview, reviews),
+            HubItem("Import statement", "Bank, credit card, Paytm or GPay: PDF, CSV or Excel", Icons.Rounded.UploadFile, ForkImport),
             HubItem("IPO applications", if (s.activeIpoCount == 0) "No money blocked" else "${s.activeIpoCount} active · ${money(s.activeIpoBlocked)} blocked", Icons.Rounded.ShowChart, ForkIpos),
             HubItem("SIPs", "Debits vs expected, missed SIPs", Icons.Rounded.Savings, ForkSips),
             HubItem("Accounts & reconciliation", "Own accounts, card owed, match balances", Icons.Rounded.AccountBalance, ForkAccounts),

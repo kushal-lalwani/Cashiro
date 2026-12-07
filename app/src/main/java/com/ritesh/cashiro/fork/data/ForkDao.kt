@@ -166,3 +166,24 @@ interface ForkReviewDao {
     @Upsert
     suspend fun putSetting(setting: ForkSettingEntity)
 }
+
+@Dao
+interface ForkStatementDao {
+    @Insert
+    suspend fun insert(record: StatementRecordEntity): Long
+
+    @Query("SELECT * FROM statement_record ORDER BY imported_at DESC")
+    fun observeAll(): Flow<List<StatementRecordEntity>>
+
+    @Query("SELECT * FROM statement_record ORDER BY imported_at DESC")
+    suspend fun all(): List<StatementRecordEntity>
+
+    @Query("SELECT * FROM statement_record WHERE account_key = :key ORDER BY COALESCE(statement_date, period_to) DESC")
+    suspend fun forAccount(key: String): List<StatementRecordEntity>
+
+    @Query("DELETE FROM statement_record")
+    suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(records: List<StatementRecordEntity>)
+}

@@ -28,7 +28,8 @@ import kotlinx.serialization.Serializable
 @Serializable object ForkIpos
 @Serializable object ForkSips
 @Serializable object ForkAccounts
-@Serializable data class ForkReconcile(val accountKey: String)
+@Serializable data class ForkReconcile(val accountKey: String, val prefill: String? = null)
+@Serializable object ForkImport
 @Serializable object ForkSettings
 
 /**
@@ -57,7 +58,8 @@ fun NavGraphBuilder.forkGraph(navController: NavController) {
     composable<ForkIpos> { IpoTrackerScreen(onBack = back) }
     composable<ForkSips> { SipScreen(onBack = back) }
     composable<ForkAccounts> { ForkAccountsScreen(onBack = back, openReconcile = { navController.safeNavigate(ForkReconcile(it)) }) }
-    composable<ForkReconcile> { entry -> ReconcileScreen(entry.toRoute<ForkReconcile>().accountKey, onBack = back) }
+    composable<ForkReconcile> { entry -> entry.toRoute<ForkReconcile>().let { r -> ReconcileScreen(r.accountKey, onBack = back, prefill = r.prefill) } }
+    composable<ForkImport> { StatementImportScreen(onBack = back, open = { navController.safeNavigate(it) }) }
     composable<ForkSettings> { ForkSettingsScreen(onBack = back) }
 }
 
