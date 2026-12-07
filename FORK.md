@@ -97,6 +97,18 @@ python3 tools/sms-mask/mask_sms.py sms-backup.xml masked.xml --review   # run yo
 Correct the `expect:` lines in `audit/draft.fixtures`, commit them to the private fixtures repo, and run the suite
 with `-PfixturesDir`.
 
+## Sharing a statement for parser tuning (masked)
+
+```bash
+read -rs PDF_PASSWORD; export PDF_PASSWORD        # only for password-protected PDFs; not saved anywhere
+./gradlew :fork-core:statementMask -Pin=statement.pdf -Pout=statement-masked.txt [-Pnames="Other Name"]
+```
+
+Reads the file the same way the app does and writes masked text: holder name, address/header lines, other people's
+names in transfers, emails, phones, PAN and IFSC branch removed; long numbers replaced by consistent fake digits that
+keep the last 4. Dates, amounts, merchants and company names (e.g. an employer in a salary NEFT) are kept. It prints
+the lines outside the transaction table so you can check them before sharing.
+
 ## Known limitations
 
 - The reconciliation lock is shown in the fork screens; upstream's own edit screen does not block edits to locked rows.

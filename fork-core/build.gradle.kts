@@ -32,3 +32,26 @@ tasks.register<JavaExec>("audit") {
         project.findProperty("out")?.toString()
     )
 }
+
+// Local-only statement masking tool (PDFBox desktop, same text extraction as the app's pdfbox-android).
+// read -rs PDF_PASSWORD; export PDF_PASSWORD
+// ./gradlew :fork-core:statementMask -Pin=/path/statement.pdf -Pout=/path/masked.txt [-Pnames="Other Name,Another"]
+val tools: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets["main"].output + sourceSets["main"].compileClasspath
+    runtimeClasspath += sourceSets["main"].output + sourceSets["main"].runtimeClasspath
+}
+dependencies {
+    "toolsImplementation"("org.apache.pdfbox:pdfbox:2.0.27")
+}
+tasks.register<JavaExec>("statementMask") {
+    group = "verification"
+    description = "Masks a bank/card/UPI statement locally so it can be shared for parser tuning."
+    classpath = tools.runtimeClasspath
+    mainClass.set("com.ritesh.cashiro.fork.tools.StatementMaskKt")
+    environment("PDF_PASSWORD", System.getenv("PDF_PASSWORD").orEmpty())
+    args = listOfNotNull(
+        project.findProperty("in")?.toString(),
+        project.findProperty("out")?.toString(),
+        project.findProperty("names")?.toString(),
+    )
+}
