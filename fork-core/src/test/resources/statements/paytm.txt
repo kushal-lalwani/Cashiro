@@ -1,0 +1,10 @@
+Paytm
+Passbook Payments History
+01 Nov'26 - 30 Nov'26
+Date & Time Transaction Details Your Account Amount
+02 Nov 8:15 PM Paid to Chai Point HDFC Bank - 34 - Rs.120
+UPI ID: chaipoint@ybl UPI Ref No: 630612340001
+03 Nov 10:00 AM Received from TEST FRIEND State Bank Of India - 5678 + Rs.500
+UPI Ref No: 630712340002
+04 Nov 9:00 AM Added to Paytm Wallet HDFC Bank - 34 - Rs.1,000
+05 Nov 1:30 PM Paid to Metro Card Paytm Wallet - Rs.200

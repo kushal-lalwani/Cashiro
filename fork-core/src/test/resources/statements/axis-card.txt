@@ -1,0 +1,20 @@
+AXIS BANK
+Flipkart Axis Bank Credit Card Statement
+TEST USER
+Card No: 5xxx xxxx xxxx 7788
+Total Payment Due Minimum Payment Due Statement Period Payment Due Date Statement Generation Date
+14,845.67 Dr 742.00 Dr 13/10/2026 - 12/11/2026 02/12/2026 12/11/2026
+Credit Limit Available Credit Limit Available Cash Limit
+1,50,000.00 1,35,154.33 30,000.00
+Account Summary
+Previous Balance Payments Credits Purchase Cash Advance Other Debit&Charges Total Payment Due
+14,872.67 12,345.67 999.00 13,299.00 0.00 18.00 14,845.67
+DATE TRANSACTION DETAILS MERCHANT CATEGORY AMOUNT (Rs.) CASHBACK EARNED
+15/10/2026 SWIGGY BANGALORE IN FOOD 450.00 Dr 7.00 Cr
+20/10/2026 AMAZON PAY INDIA ONLINE SHOPPING 2,999.00 Dr
+22/10/2026 REFUND AMAZON PAY INDIA 999.00 Cr
+01/11/2026 MYNTRA DESIGNS
+BANGALORE APPAREL 9,850.00 Dr
+03/11/2026 BBPS PAYMENT RECEIVED - THANK YOU 12,345.67 Cr
+05/11/2026 GST ON FOREX MARKUP 18.00 Dr
+**** End of Statement ****

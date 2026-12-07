@@ -27,6 +27,8 @@ enum class KindTag {
     LOAN_EMI,
     IPO,
     CARD_CHARGES,
+    /** ATM / cash withdrawal: money moved to cash, not spent yet. */
+    CASH_WITHDRAWAL,
 }
 
 /**

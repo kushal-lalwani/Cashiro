@@ -1,0 +1,10 @@
+Google Pay
+Transaction statement
+Period 01 November 2026 - 30 November 2026
+Date & time Transaction details Amount
+02 Nov, 2026 08:15 PM Paid to Chai Point
+UPI Transaction ID: 630612340001
+Paid by HDFC Bank 1234 ₹120
+04 Nov, 2026 11:00 AM Received from TEST FRIEND
+UPI Transaction ID: 630812340003
+Paid to Axis Bank 4521 ₹2,000
