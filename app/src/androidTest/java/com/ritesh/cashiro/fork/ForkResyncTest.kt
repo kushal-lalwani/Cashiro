@@ -73,6 +73,8 @@ class ForkResyncTest {
         dao.insertTransaction(txn("sample", sample = true))
         val lentId = dao.insertTransaction(txn("lent"))
         val forkManualId = dao.insertTransaction(txn("fork-manual"))
+        // Statement imports are not in the SMS inbox, so a resync could never bring them back.
+        dao.insertTransaction(txn("statement").copy(smsSender = "STATEMENT-TABLE", smsBody = "Statement import (table)"))
 
         val person = db.lendBorrowDao().insertPerson(LendBorrowPersonEntity(name = "Friend"))
         db.lendBorrowDao().insertTransaction(
@@ -93,7 +95,7 @@ class ForkResyncTest {
 
         val left = db.openHelper.readableDatabase.query("SELECT transaction_hash FROM transactions ORDER BY transaction_hash")
             .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
-        assertEquals(listOf("attached", "edited", "fork-manual", "lent", "manual", "sample", "tombstone"), left)
+        assertEquals(listOf("attached", "edited", "fork-manual", "lent", "manual", "sample", "statement", "tombstone"), left)
 
         val sources = db.openHelper.readableDatabase.query("SELECT source_type FROM account_balances ORDER BY source_type")
             .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }

@@ -18,6 +18,7 @@ Installs as **Cashiro K** (`com.ritesh.cashiro.kushal`, fdroid flavor) next to u
 | SIPs | NACH/ACH SIP debits (BSE, ICCL, CAMS, KFintech, AMC…) are investments, grouped per mandate (UMRN) or fund; monthly debited-vs-expected, missed after day + 3. Loan EMIs over NACH stay expenses. |
 | UPI / wallets | UPI Lite top-ups count as spend (switchable); Amazon Pay top-ups are a transfer to the wallet (switchable). Merchant aliases rename a UPI ID once for past and future transactions. |
 | Reconciliation | Enter the real balance (or card statement total due); see the difference, suspects (duplicates, unmatched transfers, manual entries), accept an adjustment (not spend), lock, keep history. |
+| Statement import | **Settings › Money flow › Import statement**: bank statements (Axis PDF/CSV, generic CSV/XLSX/HTML-XLS), credit-card PDFs (password-protected too; passwords can be remembered, Keystore-encrypted), Paytm and GPay UPI statements (several banks per file). Preview with per-line checkboxes and account choice. Rows already in the app from SMS are recognised (reference, account, date) and only enriched; re-importing a file adds nothing. Imported rows go through the same matching as SMS (card bill ↔ payment received, refunds/reversals by UPI reference, Groww/ICCL/MF payments = investment, redemptions and FD closures = transfers, transfers to your own name = self transfers, ATM = cash). Direction comes from the running balance (Axis CSV labels DR/CR the other way round). Bank closing balance updates the account; card statements offer Reconcile with the total due. Imported rows survive Full Resync. |
 | Needs attention | One queue for every question the app can't answer alone, with a daily reminder notification. |
 | Manual control | Every automatic decision can be overridden; manual decisions are never changed by matching, re-parsing or a Full Resync; "Unlink" is remembered. |
 | Backups | Fork data travels inside upstream's backup zip (local and cloud). |
@@ -77,6 +78,7 @@ targetSdk 37 is deliberately not used yet.
 ./gradlew :parser-core:test :fork-core:test :app:testFdroidDebugUnitTest      # JVM
 ./gradlew :fork-core:test -PfixturesDir=../cashiro-fixtures                    # + real masked fixtures (private repo)
 ./gradlew :app:assembleFdroidDebug && tools/e2e-sms.sh                        # emulator acceptance tests
+./gradlew :app:connectedFdroidDebugAndroidTest                                 # resync, password-PDF import (uninstalls the app after)
 python3 tools/sms-mask/mask_sms.py --self-test
 tools/check-upstream-diff.sh
 ```
@@ -100,6 +102,7 @@ with `-PfixturesDir`.
 - The reconciliation lock is shown in the fork screens; upstream's own edit screen does not block edits to locked rows.
 - On-device AI chat summaries still use upstream totals.
 - Refunds always reduce spend in the month they arrive (the totals queries filter by date before the fork sees rows).
+- Statement import: binary .xls (old Excel) is not read; save it as .xlsx or CSV. Scanned (image) PDFs have no text.
 - Amazon Pay wallet spends are not in bank SMS; log them manually against the wallet account.
 
 ## Merging upstream

@@ -307,7 +307,7 @@ class StatementImportTest {
         assertEquals(false, ecom.dateOnly)
         assertEquals(hint(TxnKind.TRANSFER, KindTag.CASH_WITHDRAWAL), line("ATM-CASH").kindHint)
         assertEquals(hint(TxnKind.EXPENSE, KindTag.CARD_CHARGES), line("Dr Card Charges").kindHint)
-        assertEquals(2, s.lines.count { it.description.startsWith("UPI/P2M/630600000011") }, "two identical teas stay two")
+        assertEquals(2, s.lines.count { it.merchant == "TEA STALL" }, "two identical teas stay two")
     }
 
     @Test
