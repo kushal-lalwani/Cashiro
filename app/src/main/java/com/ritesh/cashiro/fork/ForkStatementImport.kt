@@ -69,7 +69,7 @@ class ForkStatementImport @Inject constructor(
             when (val format = TableReader.sniff(bytes, fileName)) {
                 TableReader.Format.PDF -> readPdf(bytes, password)
                 TableReader.Format.UNKNOWN -> ReadResult.Error("Unsupported file. Use the PDF, CSV or Excel statement from your bank or app")
-                else -> ReadResult.Ok(StatementImporter.parse(StatementInput.Table(TableReader.read(bytes, format))), false)
+                else -> ReadResult.Ok(StatementImporter.parse(StatementInput.Table(TableReader.read(bytes, format)), ownNames()), false)
             }
         } catch (e: StatementParseException) {
             ReadResult.Error(e.message ?: "Couldn't read this statement")
@@ -79,7 +79,11 @@ class ForkStatementImport @Inject constructor(
         }
     }
 
-    private fun readPdf(bytes: ByteArray, password: String?): ReadResult {
+    /** Names the user listed as their own on account profiles (used to spot self transfers in narrations). */
+    private suspend fun ownNames(): List<String> = forkDb.accountDao().allProfiles()
+        .flatMap { it.ownIdentifiers.split(',') }.map { it.trim() }.filter { ' ' in it && '@' !in it }.distinct()
+
+    private suspend fun readPdf(bytes: ByteArray, password: String?): ReadResult {
         PDFBoxResourceLoader.init(context)
         val attempts = buildList {
             if (password != null) add(password to false) else {
@@ -98,7 +102,7 @@ class ForkStatementImport @Inject constructor(
                 PDFTextStripper().apply { sortByPosition = true }.getText(d)
             }
             if (text.isBlank()) return ReadResult.Error("This PDF has no text (it may be a scanned image)")
-            return ReadResult.Ok(StatementImporter.parse(StatementInput.Text(text)), saved)
+            return ReadResult.Ok(StatementImporter.parse(StatementInput.Text(text), ownNames()), saved)
         }
         return if (password != null) ReadResult.WrongPassword else ReadResult.NeedsPassword
     }

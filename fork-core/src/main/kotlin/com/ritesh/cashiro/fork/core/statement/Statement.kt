@@ -55,6 +55,8 @@ data class Statement(
     val statementDate: LocalDate? = null,
     val dueDate: LocalDate? = null,
     val creditLimit: BigDecimal? = null,
+    /** Account holder's name from the header (in memory only; used to spot transfers to the holder's other accounts). */
+    val holderName: String? = null,
     /** Non-fatal parser notes shown in the preview (e.g. "3 lines could not be read"). */
     val warnings: List<String> = emptyList(),
 ) {

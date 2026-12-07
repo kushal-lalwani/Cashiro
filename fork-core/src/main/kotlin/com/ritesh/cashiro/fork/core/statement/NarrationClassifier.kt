@@ -4,6 +4,7 @@ import com.ritesh.cashiro.fork.core.KindHint
 import com.ritesh.cashiro.fork.core.KindTag
 import com.ritesh.cashiro.fork.core.TxnKind
 import com.ritesh.cashiro.fork.core.ledger.Direction
+import java.time.LocalTime
 
 /**
  * Turns a statement narration ("UPI/P2M/409612345678/SWIGGY/...", "ACH-DR-BSE LTD-...", "PAYMENT RECEIVED - THANK YOU")
@@ -12,7 +13,7 @@ import com.ritesh.cashiro.fork.core.ledger.Direction
  */
 object NarrationClassifier {
 
-    data class Result(val hint: String?, val merchant: String?, val reference: String?)
+    data class Result(val hint: String?, val merchant: String?, val reference: String?, val time: LocalTime? = null)
 
     private fun rx(p: String) = Regex(p, RegexOption.IGNORE_CASE)
 
@@ -27,6 +28,17 @@ object NarrationClassifier {
     private val IPO = rx("""\bASBA\b|\bIPO\b""")
     private val UPI_LITE = rx("""UPI\s*-?\s*LITE""")
     private val WALLET = rx("""AMAZON\s*PAY.*(?:ADD|TOP|LOAD|WALLET)|ADD(?:ED)?\s*(?:MONEY|TO)\s*(?:PAYTM\s*)?WALLET|PAYTM\s*WALLET|WALLET\s*(?:LOAD|TOP\s*-?\s*UP|RECHARGE)|\bAPAY\s*WALLET""")
+    /** Money into a broker / mutual-fund platform (Groww, ICCL = the clearing house MF purchases settle through). */
+    private val INVEST_DEST = rx("""\bICCL\b|INDIAN\s*CLEARING|CLEARING\s*CORP|NSE\s*CLEARING|MUTUAL\s*FUNDS?\b|\bGROWW|GROWWINV|GROWSDK|ZERODHA|UPSTOX|KUVERA|PAYTM\s*MONEY|ANGEL\s*(?:ONE|BROKING)|NEXTBILLION|INDMONEY|\bBSE\s*(?:LTD|LIMITED)""")
+    /** Money back from a broker / fund (paid out by bank transfer, not a merchant refund). */
+    private val REDEMPTION = rx("""REDEMPTION|\bREDEEM|(?:\bP2A\b|\bIMPS\b|\bNEFT\b|\bRTGS\b|\bN?ACH\b).*(?:\bGROWW|GROWWINV|ZERODHA|UPSTOX|KUVERA|\bICCL\b|CLEARING|MUTUAL\s*FUND|\bAMC\b)""")
+    /** Own fixed/recurring deposits and sweeps. "REV SWEEP" is interest on the sweep deposit, so it is not here. */
+    private val DEPOSIT = rx("""CLOSURE\s*PROCEEDS|(?<!REV\s)\bSWEEP\b|AUTO\s*SWEEP|\b(?:FD|TD|RD)\b[^/]{0,20}(?:CLOSURE|CLOSED|MATURITY|MATURED|INSTALL?MENT)|DEPOSIT\s*(?:CLOS|MATUR)|\bTO\s*(?:FD|RD)\b""")
+    private val GATEWAY_REFUND = rx("""\bPAYU\b|BILLDESK|CCAVENUE""")
+    private val P2M = rx("""\bUPI[/\-]P2M\b""")
+    private val CARD_NAMED = rx("""CREDIT\s*CARD.{0,30}?(?:XX|X{2,}|\*{2,}|ENDING\s*(?:IN)?\s*)\s*(\d{4})\b""")
+    private val CARD_TXN = rx("""^(?:ECOM|POS|ATM)?\s*PUR/([^/]+)/[^/]*/\d{6}/(\d{1,2}:\d{2})""")
+    private val UPI_CHANNEL = rx("""\bUPI/P2[AM]/\d+/\d+/[^/]*/CHANNEL/([A-Za-z0-9 ]+)""")
     private val ATM = rx("""\bATM\b|CASH\s*WDL|\bNWD\b|CASH\s*WITHDRAWAL|\bATW\b|\bCWDR\b|CASH\s*WD\b""")
 
     private val UPI_PATH = rx("""\bUPI[/\-](?:P2[AMP]|DR|CR|IN|OUT|REV|RET|RVSL)?[/\-]?(\d{9,14})[/\-]([^/\-]{2,40})""")
@@ -38,7 +50,8 @@ object NarrationClassifier {
     fun classify(description: String, direction: Direction, kind: StatementKind): Result {
         val d = StatementText.squash(description)
         val hint = hintFor(d, direction, kind)
-        return Result(hint?.encode(), merchantOf(d), referenceOf(d))
+        val time = CARD_TXN.find(d)?.groupValues?.get(2)?.let { runCatching { LocalTime.parse(it.padStart(5, '0')) }.getOrNull() }
+        return Result(hint?.encode(), merchantOf(d), referenceOf(d), time)
     }
 
     private fun hintFor(d: String, direction: Direction, kind: StatementKind): KindHint? {
@@ -60,6 +73,9 @@ object NarrationClassifier {
             debit && IPO.containsMatchIn(d) -> KindHint(TxnKind.INVESTMENT, KindTag.IPO)
             !debit && IPO.containsMatchIn(d) -> KindHint(TxnKind.UNBLOCK, KindTag.IPO)
             debit && SIP.containsMatchIn(d) -> KindHint(TxnKind.INVESTMENT, KindTag.SIP)
+            DEPOSIT.containsMatchIn(d) -> KindHint(TxnKind.TRANSFER)
+            debit && INVEST_DEST.containsMatchIn(d) -> KindHint(TxnKind.INVESTMENT)
+            !debit && REDEMPTION.containsMatchIn(d) -> KindHint(TxnKind.TRANSFER)
             debit && LOAN.containsMatchIn(d) -> KindHint(TxnKind.EXPENSE, KindTag.LOAN_EMI)
             debit && UPI_LITE.containsMatchIn(d) -> KindHint(TxnKind.EXPENSE, KindTag.UPI_LITE_TOPUP)
             debit && WALLET.containsMatchIn(d) -> KindHint(TxnKind.TRANSFER, KindTag.WALLET_TOPUP)
@@ -68,12 +84,26 @@ object NarrationClassifier {
                 KindHint(TxnKind.EXPENSE, KindTag.CARD_CHARGES)
             !debit && REFUND.containsMatchIn(d) -> KindHint(TxnKind.REFUND)
             !debit && REVERSAL.containsMatchIn(d) -> KindHint(TxnKind.REVERSAL)
+            !debit && GATEWAY_REFUND.containsMatchIn(d) -> KindHint(TxnKind.REFUND)
+            // Money from a merchant over UPI is a refund (a same-reference reversal is found later, see StatementRefine).
+            !debit && P2M.containsMatchIn(d) -> KindHint(TxnKind.REFUND)
             else -> null
         }
     }
 
+    /** Last 4 digits of the credit card a bank debit pays ("CreditCard Payment XX 1234"). */
+    fun cardNamed(d: String): String? = CARD_NAMED.find(d)?.groupValues?.get(1)
+
+    private val CHANNEL_NAMES = mapOf("GROWSDK" to "Groww", "TEZ" to "Google Pay", "PHONEPE" to "PhonePe", "PAYTM" to "Paytm", "CRED" to "CRED")
+
     /** Best-effort counterparty name from common Indian narration layouts. */
     fun merchantOf(d: String): String? {
+        cardNamed(d)?.let { return "Credit Card XX$it" }
+        CARD_TXN.find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }
+        UPI_CHANNEL.find(d)?.let { m -> m.groupValues[1].trim().uppercase().let { c -> return CHANNEL_NAMES[c] ?: clean(c) } }
+        if (Regex("""(?i)\bInt\.?\s*Pd\b|INTEREST\s*(?:PAID|CREDIT)""").containsMatchIn(d)) return "Interest"
+        if (Regex("""(?i)CLOSURE\s*PROCEEDS""").containsMatchIn(d)) return "Deposit closure"
+        if (Regex("""(?i)\bCARD\s*CHARGES?\b""").containsMatchIn(d)) return "Card charges"
         UPI_PATH.find(d)?.let { m -> clean(m.groupValues[2])?.let { return it } }
         UPI_PATH_NAME_FIRST.find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }
         RAIL_PATH.find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }

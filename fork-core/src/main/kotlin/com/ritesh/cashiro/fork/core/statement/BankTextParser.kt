@@ -79,8 +79,8 @@ class BankTextParser : StatementParser {
             prev = r.balance
             val c = NarrationClassifier.classify(r.text, dir, kind)
             StatementLine(
-                dateTime = StatementText.atNoon(r.date), description = r.text, amount = r.amount, direction = dir,
-                balance = r.balance, reference = c.reference, merchant = c.merchant, kindHint = c.hint,
+                dateTime = c.time?.let { r.date.atTime(it) } ?: StatementText.atNoon(r.date), description = r.text, amount = r.amount, direction = dir,
+                balance = r.balance, reference = c.reference, merchant = c.merchant, kindHint = c.hint, dateOnly = c.time == null,
             )
         }
         val period = StatementText.detectPeriod(text)
@@ -88,6 +88,7 @@ class BankTextParser : StatementParser {
         val derivedOpening = opening ?: first.balance?.let { if (first.direction == Direction.DEBIT) it + first.amount else it - first.amount }
         return Statement(
             source = id, kind = kind, bankName = bankName, accountLast4 = StatementText.detectLast4(text, card = false),
+            holderName = StatementText.detectHolder(text),
             lines = out, periodFrom = period?.first ?: first.dateTime.toLocalDate(), periodTo = period?.second ?: out.last().dateTime.toLocalDate(),
             openingBalance = derivedOpening, closingBalance = out.last().balance,
             warnings = if (skipped > 0) listOf("$skipped line(s) that start with a date could not be read") else emptyList(),

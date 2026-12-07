@@ -75,7 +75,11 @@ class SpendPolicy(
                 else -> same(UpstreamType.EXPENSE)
             }
             TxnKind.INCOME -> if (txn.upstreamType == UpstreamType.INCOME) same() else same(UpstreamType.INCOME)
-            TxnKind.INVESTMENT -> same(UpstreamType.INVESTMENT)
+            TxnKind.INVESTMENT -> when {
+                // An investment payment returned in full (e.g. broker payment reversed) nets to zero.
+                links.any { it.type == LinkType.REVERSAL && it.fromId == txn.id && isFullReversal(it, txn) } -> excluded()
+                else -> same(UpstreamType.INVESTMENT)
+            }
             TxnKind.TRANSFER -> when {
                 meta.tag == KindTag.WALLET_TOPUP && settings.walletTopUpIsSpend -> same(UpstreamType.EXPENSE)
                 else -> excluded()

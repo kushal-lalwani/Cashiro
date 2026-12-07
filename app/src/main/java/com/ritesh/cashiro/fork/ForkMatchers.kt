@@ -1,5 +1,6 @@
 package com.ritesh.cashiro.fork
 
+import com.ritesh.cashiro.fork.core.statement.NarrationClassifier
 import com.ritesh.cashiro.data.database.CashiroDatabase
 import com.ritesh.cashiro.data.database.dao.TransactionDao
 import com.ritesh.cashiro.data.database.entity.TransactionEntity
@@ -51,10 +52,16 @@ class ForkMatchers @Inject constructor(
      */
     suspend fun attributeCardConfirmation(row: TransactionEntity) {
         val meta = forkDb.ledgerDao().meta(row.id) ?: return
-        if (meta.tag != "CARD_PAYMENT" || meta.counterAccount != null || !row.accountNumber.isNullOrBlank()) return
-        val bank = Regex("""(?i)^\s*([A-Za-z]+)""").find(row.merchantName.substringBefore("Credit Card"))?.groupValues?.get(1) ?: return
+        if (meta.tag != "CARD_PAYMENT" || meta.counterAccount != null) return
         val cards = creditCardAccounts() + forkDb.accountDao().allProfiles().filter { it.role == "CREDIT_CARD" }.map { it.accountKey }
-        val match = cards.filter { it.startsWith(bank, ignoreCase = true) }.distinct().singleOrNull() ?: return
+        val match = if (!row.accountNumber.isNullOrBlank()) {
+            // A bank debit that names the card's last 4 ("CreditCard Payment XX 1234").
+            val last4 = NarrationClassifier.cardNamed(row.smsBody.orEmpty()) ?: NarrationClassifier.cardNamed(row.merchantName) ?: return
+            cards.filter { it.endsWith("|$last4") && it != LedgerTxn.accountKey(row.bankName, row.accountNumber) }.distinct().singleOrNull() ?: return
+        } else {
+            val bank = Regex("""(?i)^\s*([A-Za-z]+)""").find(row.merchantName.substringBefore("Credit Card"))?.groupValues?.get(1) ?: return
+            cards.filter { it.startsWith(bank, ignoreCase = true) }.distinct().singleOrNull() ?: return
+        }
         forkDb.ledgerDao().upsertMeta(meta.copy(counterAccount = match))
     }
 

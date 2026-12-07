@@ -131,7 +131,7 @@ class MatchingEngine(private val config: Config = Config()) {
                 o.dateTime <= txn.dateTime &&
                 Duration.between(o.dateTime, txn.dateTime) <= config.reversalWindow &&
                 o.amount >= txn.amount &&
-                plainKind(o, ctx) == TxnKind.EXPENSE &&
+                plainKind(o, ctx).let { it == TxnKind.EXPENSE || it == TxnKind.INVESTMENT } &&
                 remaining(o, LinkType.REVERSAL, ctx) >= txn.amount &&
                 !never(txn, o, LinkType.REVERSAL, ctx)
         }
@@ -160,8 +160,9 @@ class MatchingEngine(private val config: Config = Config()) {
                 !never(txn, o, LinkType.REFUND, ctx)
         }
         val pending = originals.filter { ctx.state.metaById[it.id]?.status == TxnStatus.REFUND_PENDING }
+        val byRef = originals.filter { sameRef(it, txn) }
         val similar = originals.filter { merchantSimilar(it.merchant, txn.merchant) || merchantSimilar(it.merchant, txn.smsBody.orEmpty()) }
-        val pick = pending.singleOrNull() ?: similar.singleOrNull()
+        val pick = pending.singleOrNull() ?: byRef.singleOrNull() ?: similar.singleOrNull()
         return when {
             pick != null -> listOf(link(pick, txn, LinkType.REFUND, txn.amount, "refund", ctx, TxnKind.REFUND))
             originals.isNotEmpty() -> listOf(Outcome.Review("LINK_REFUND", txn.id, (similar.ifEmpty { originals }).map { it.id }.take(10), "Which purchase was refunded?"))
@@ -191,15 +192,18 @@ class MatchingEngine(private val config: Config = Config()) {
 
     private fun cardPayment(txn: LedgerTxn, others: List<LedgerTxn>, ctx: Context): List<Outcome> {
         if (isLinked(txn, LinkType.CARD_PAYMENT, ctx)) return emptyList()
-        val isCardSide = cardEvidence(txn, ctx)
+        val namesCard = bankDebitNamingCard(txn, ctx)
+        val isCardSide = cardEvidence(txn, ctx) && !namesCard
         val candidates = others.filter { o ->
             o.amount.compareTo(txn.amount) == 0 &&
                 within(o.dateTime, txn.dateTime, config.cardPaymentWindow) &&
                 !isLinked(o, LinkType.CARD_PAYMENT, ctx) &&
                 !never(txn, o, LinkType.CARD_PAYMENT, ctx) &&
-                if (isCardSide) !cardEvidence(o, ctx) && o.direction == Direction.DEBIT && ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT
+                if (isCardSide) (!cardEvidence(o, ctx) || bankDebitNamingCard(o, ctx)) && o.direction == Direction.DEBIT &&
+                    ctx.state.metaById[o.id]?.tag == KindTag.CARD_PAYMENT && sameCard(o, txn, ctx)
                 // Card side = a payment received on the card (credit) or a confirmation naming the card; never a card spend.
-                else cardEvidence(o, ctx) && (o.direction == Direction.CREDIT || ctx.state.metaById[o.id]?.counterAccount != null)
+                else cardEvidence(o, ctx) && !bankDebitNamingCard(o, ctx) &&
+                    (o.direction == Direction.CREDIT || ctx.state.metaById[o.id]?.counterAccount != null) && sameCard(txn, o, ctx)
         }
         val pick = candidates.filter { ctx.state.metaById[it.id]?.tag == KindTag.CARD_PAYMENT }.singleOrNull()
             ?: candidates.singleOrNull()
@@ -213,7 +217,7 @@ class MatchingEngine(private val config: Config = Config()) {
             }
             candidates.size > 1 -> listOf(Outcome.Review("CONFIRM_CARD_PAYMENT", txn.id, candidates.map { it.id }, "Which card payment is this?"))
             // Bank debit naming a card / CRED with no card-side SMS yet: stays a TRANSFER; ask the user to confirm the card.
-            !isCardSide -> listOf(Outcome.Review("CONFIRM_CARD_PAYMENT", txn.id, emptyList(), "Confirm which card this ₹${txn.amount.toPlainString()} payment was for"))
+            !isCardSide && !namesCard -> listOf(Outcome.Review("CONFIRM_CARD_PAYMENT", txn.id, emptyList(), "Confirm which card this ₹${txn.amount.toPlainString()} payment was for"))
             else -> emptyList()
         }
     }
@@ -222,6 +226,17 @@ class MatchingEngine(private val config: Config = Config()) {
      * Card-side evidence of a bill payment: a row on the card account, or a confirmation that names the card
      * (e.g. CRED's "credited towards your X Credit Card", recorded as `counterAccount`).
      */
+    /** A debit on a bank account whose card is already known (e.g. "CreditCard Payment XX 1234" → counterAccount). */
+    private fun bankDebitNamingCard(t: LedgerTxn, ctx: Context): Boolean =
+        t.direction == Direction.DEBIT && t.accountKey !in ctx.cardAccounts && !t.accountLast4.isNullOrBlank() &&
+            ctx.state.metaById[t.id]?.let { it.tag == KindTag.CARD_PAYMENT && it.counterAccount != null } == true
+
+    /** The bank side's named card (if any) must be the card-side row's account. */
+    private fun sameCard(bankSide: LedgerTxn, cardSide: LedgerTxn, ctx: Context): Boolean {
+        val named = ctx.state.metaById[bankSide.id]?.counterAccount ?: return true
+        return cardSide.accountKey !in ctx.cardAccounts || cardSide.accountKey == named
+    }
+
     private fun cardEvidence(t: LedgerTxn, ctx: Context): Boolean =
         t.accountKey in ctx.cardAccounts || ctx.state.metaById[t.id]?.counterAccount != null
 
@@ -233,7 +248,7 @@ class MatchingEngine(private val config: Config = Config()) {
             add(meta(follow, followKind, ctx))
             // A settled pending status goes back to NONE; the original keeps its kind (EXPENSE).
             if (originalMeta != null && originalMeta.status != TxnStatus.NONE) add(originalMeta.copy(status = TxnStatus.NONE, pendingAmount = null))
-            else if (originalMeta == null) add(TxnMeta(original.id, original.hash, TxnKind.EXPENSE))
+            else if (originalMeta == null) add(TxnMeta(original.id, original.hash, plainKind(original, ctx) ?: TxnKind.EXPENSE))
         }
         return Outcome.Link(TxnLink(original.id, follow.id, type, amount, MatchSource.AUTO, 90, reason), metas)
     }

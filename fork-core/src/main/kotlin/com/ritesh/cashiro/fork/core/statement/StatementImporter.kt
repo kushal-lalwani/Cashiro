@@ -18,10 +18,11 @@ object StatementImporter {
 
     val PARSERS: List<StatementParser> = listOf(CardTextParser(), GPayTextParser(), PaytmTextParser(), BankTextParser(), TableParser())
 
-    fun parse(input: StatementInput): Statement {
+    fun parse(input: StatementInput, ownNames: List<String> = emptyList()): Statement {
         val parser = PARSERS.firstOrNull { it.canParse(input) }
             ?: throw StatementParseException("This file doesn't look like a supported statement (bank, credit card, Paytm or GPay)")
-        return parser.parse(input) ?: throw StatementParseException("No transactions found in this statement")
+        val statement = parser.parse(input) ?: throw StatementParseException("No transactions found in this statement")
+        return StatementRefine.refine(statement, ownNames)
     }
 
     /** Where each statement account should be booked in the app ("bank|last4" → target bank + last4). */

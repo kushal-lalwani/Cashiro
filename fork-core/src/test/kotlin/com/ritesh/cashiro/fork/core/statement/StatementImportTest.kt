@@ -264,6 +264,114 @@ class StatementImportTest {
         assertEquals(BigDecimal("5000.00"), totals.investment.setScale(2))
     }
 
+    private fun axisSavings() = StatementImporter.parse(StatementInput.Table(TableReader.csv(res("axis-savings.csv"))))
+
+    @Test
+    fun `axis savings csv - swapped DR CR columns fixed from balance, bank from IFSC, header facts`() {
+        val s = axisSavings()
+        assertEquals("Axis Bank", s.bankName); assertEquals("1234", s.accountLast4)
+        assertEquals(StatementKind.BANK, s.kind)
+        assertEquals(21, s.lines.size)
+        assertEquals(LocalDate.of(2026, 11, 1), s.periodFrom); assertEquals(LocalDate.of(2026, 11, 18), s.periodTo)
+        assertEquals(BigDecimal("50000.00"), s.openingBalance); assertEquals(BigDecimal("98751.26"), s.closingBalance)
+        val interest = s.lines[0]
+        assertEquals(Direction.CREDIT, interest.direction, "first row follows the majority (columns swapped)")
+        assertEquals("Interest", interest.merchant)
+        assertEquals(Direction.DEBIT, s.lines.single { it.description.startsWith("UPI/P2M/630600000001") }.direction)
+        assertEquals(Direction.CREDIT, s.lines.single { it.description.startsWith("NEFT/") }.direction)
+    }
+
+    @Test
+    fun `axis savings csv - investments, redemptions, refunds, reversal, card bill, self transfer, deposits`() {
+        val s = axisSavings()
+        fun line(prefix: String, dir: Direction? = null) = s.lines.single { it.description.startsWith(prefix) && (dir == null || it.direction == dir) }
+        assertEquals(hint(TxnKind.INVESTMENT), line("UPI/P2M/630600000001").kindHint, "ICCL (mutual fund) purchase")
+        assertEquals(hint(TxnKind.INVESTMENT), line("UPI/P2M/630600000004", Direction.DEBIT).kindHint, "Groww")
+        assertEquals(hint(TxnKind.REVERSAL), line("UPI/P2M/630600000004", Direction.CREDIT).kindHint, "same ref, same amount, same day")
+        val growSdk = line("UPI/P2M/630600000005")
+        assertEquals(hint(TxnKind.INVESTMENT), growSdk.kindHint); assertEquals("Groww", growSdk.merchant)
+        assertEquals(hint(TxnKind.TRANSFER), line("IMPS/P2A/630600000006").kindHint, "redemption is not income")
+        assertEquals(hint(TxnKind.REFUND), line("UPI/P2M/630600000003", Direction.CREDIT).kindHint, "IRCTC partial refund by ref")
+        assertNull(line("UPI/P2M/630600000003", Direction.DEBIT).kindHint)
+        val cc = line("CreditCard Payment")
+        assertEquals(hint(TxnKind.TRANSFER, KindTag.CARD_PAYMENT), cc.kindHint); assertEquals("Credit Card XX7788", cc.merchant)
+        assertEquals("7788", NarrationClassifier.cardNamed(cc.description))
+        assertEquals(hint(TxnKind.TRANSFER, KindTag.CARD_PAYMENT), line("UPI/P2M/630600000007").kindHint, "CRED Club")
+        assertNull(line("UPI/P2M/630600000008").kindHint, "CREDPAY<merchant> is a purchase through CRED")
+        assertEquals(hint(TxnKind.TRANSFER), line("UPI/P2A/630600000002").kindHint, "to own name at another bank")
+        assertNull(line("UPI/P2A/630600000010").kindHint, "money from someone else stays income")
+        assertEquals(hint(TxnKind.TRANSFER), line("100000000000001 : Closure Proceeds").kindHint)
+        assertEquals(hint(TxnKind.REFUND), line("UPI/P2A/630600000009").kindHint, "PayU credit")
+        val ecom = line("ECOM PUR")
+        assertEquals("AmazonSellerS", ecom.merchant); assertEquals(LocalDateTime.of(2026, 11, 15, 19, 43), ecom.dateTime)
+        assertEquals(false, ecom.dateOnly)
+        assertEquals(hint(TxnKind.TRANSFER, KindTag.CASH_WITHDRAWAL), line("ATM-CASH").kindHint)
+        assertEquals(hint(TxnKind.EXPENSE, KindTag.CARD_CHARGES), line("Dr Card Charges").kindHint)
+        assertEquals(2, s.lines.count { it.description.startsWith("UPI/P2M/630600000011") }, "two identical teas stay two")
+    }
+
+    @Test
+    fun `own name matching needs first name plus surname prefix`() {
+        val own = listOf("ASHA", "VERMA")
+        assertTrue(StatementRefine.isOwnName("ASHA VERM", own))
+        assertTrue(StatementRefine.isOwnName("Verma Asha", own))
+        assertTrue(!StatementRefine.isOwnName("ASHA", own))
+        assertTrue(!StatementRefine.isOwnName("ASHA KUMARI", own))
+        assertTrue(!StatementRefine.isOwnName("ASHA VE", own))
+    }
+
+    @Test
+    fun `after axis csv import - totals exclude investments, transfers and refunds, card bill named by last4 links`() {
+        val bank = axisSavings()
+        val card = StatementImporter.parse(StatementInput.Text(res("axis-card.txt")))
+        val rows = mutableListOf<LedgerTxn>()
+        val metas = mutableListOf<TxnMeta>()
+        fun add(st: Statement, t: StatementImporter.Target) = st.lines.forEachIndexed { i, l ->
+            val p = StatementImporter.toParsed(st, l, t, StatementImporter.occurrences(st.lines)[i])
+            val type = when (p.type) { TransactionType.CREDIT -> UpstreamType.CREDIT; TransactionType.INCOME -> UpstreamType.INCOME; else -> UpstreamType.EXPENSE }
+            val row = LedgerTxn(id++, p.generateTransactionId(), p.amount, type, l.dateTime, t.bankName, t.last4, p.merchant ?: "", "C", p.reference, false, smsBody = p.smsBody)
+            rows += row
+            KindHint.decode(p.kindHint)?.let { k ->
+                // The app names the card for "CreditCard Payment XX 7788" (ForkMatchers.attributeCardConfirmation).
+                val counter = NarrationClassifier.cardNamed(l.description)?.let { "Axis Bank|$it" }
+                metas += TxnMeta(row.id, row.hash, k.kind, k.tag, counterAccount = counter)
+            }
+        }
+        add(bank, StatementImporter.Target("Axis Bank", "1234"))
+        add(card, StatementImporter.Target("Axis Bank", "7788"))
+        assertEquals(rows.size, rows.map { it.hash }.toSet().size, "every row has its own hash (identical teas too)")
+
+        val engine = MatchingEngine()
+        val cards = setOf("Axis Bank|7788")
+        val metaMap = metas.associateBy { it.txnId }.toMutableMap()
+        val allLinks = mutableListOf<com.ritesh.cashiro.fork.core.ledger.TxnLink>()
+        var state = SpendPolicy.State(metaMap.values, allLinks)
+        for (r in rows.sortedBy { it.dateTime }) {
+            val out = engine.match(r, rows, MatchingEngine.Context(state, cards, emptySet()))
+            val links = out.filterIsInstance<MatchingEngine.Outcome.Link>()
+            if (links.isNotEmpty()) {
+                links.flatMap { it.metas }.forEach { metaMap[it.txnId] = it }
+                allLinks += links.map { it.link }
+                state = SpendPolicy.State(metaMap.values, allLinks)
+            }
+        }
+        val cardLink = allLinks.single { it.type == LinkType.CARD_PAYMENT }
+        assertEquals(BigDecimal("12345.67"), cardLink.amount.setScale(2), "bank debit naming XX7788 ↔ card payment received")
+        assertTrue(allLinks.any { it.type == LinkType.REVERSAL }, "Groww payment reversed the same day")
+        assertTrue(allLinks.any { it.type == LinkType.REFUND && it.amount.compareTo(BigDecimal("2206.08")) == 0 }, "IRCTC refund linked")
+
+        val owed = SpendPolicy().cardOwed(rows, state, cards).getValue("Axis Bank|7788")
+        assertEquals(BigDecimal("-27.67"), owed.setScale(2), "the bill payment is counted once")
+
+        val totals = SpendPolicy().totals(rows, state)
+        // Bank spend: 2578.15 - 2206.08 (refund) + 700 + 500 + 590 + 20 + 20 - 999 (PayU refund) = 1203.07
+        // Card spend: 450 + 2999 + 9850 + 18 - 999 = 12318.00 → 13521.07
+        assertEquals(BigDecimal("13521.07"), totals.spend.setScale(2))
+        assertEquals(BigDecimal("19000.00"), totals.investment.setScale(2), "ICCL 4000 + Groww 15000 (1500 reversed)")
+        // Income: interest 300 + salary 60000 + 5000 from someone else (+ card cashback none) = 65300
+        assertEquals(BigDecimal("65300.00"), totals.income.setScale(2))
+    }
+
     private fun xlsx(rows: List<List<String>>): ByteArray {
         val strings = rows.flatten().distinct()
         val sheet = buildString {

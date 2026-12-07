@@ -1,5 +1,6 @@
 package com.ritesh.cashiro.fork.core.statement
 
+import com.ritesh.cashiro.fork.core.ledger.Direction
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -100,7 +101,21 @@ object StatementText {
     )
 
     /** First known bank name mentioned in [text] (normalised to the names upstream's SMS parsers use). */
-    fun detectBank(text: String): String? = findBank(text.take(4000))?.first
+    fun detectBank(text: String): String? = bankFromIfsc(text.take(4000)) ?: findBank(text.take(4000))?.first
+
+    private val IFSC_BANKS = mapOf(
+        "UTIB" to "Axis Bank", "HDFC" to "HDFC Bank", "ICIC" to "ICICI Bank", "SBIN" to "State Bank of India",
+        "KKBK" to "Kotak Bank", "IDFB" to "IDFC First Bank", "YESB" to "Yes Bank", "INDB" to "IndusInd Bank",
+        "BARB" to "Bank of Baroda", "PUNB" to "Punjab National Bank", "CNRB" to "Canara Bank", "UBIN" to "Union Bank of India",
+        "AUBL" to "AU Small Finance Bank", "FDRL" to "Federal Bank", "RATN" to "RBL Bank", "SCBL" to "Standard Chartered",
+        "HSBC" to "HSBC", "BKID" to "Bank of India", "IDIB" to "Indian Bank", "CBIN" to "Central Bank of India",
+        "IBKL" to "IDBI Bank", "PYTM" to "Paytm Payments Bank", "AIRP" to "Airtel Payments Bank",
+    )
+
+    /** The account's own bank from its IFSC code in the statement header (e.g. "IFSC Code :- UTIB0001234" → Axis). */
+    fun bankFromIfsc(header: String): String? =
+        Regex("""(?i)\bIFSC(?:\s*code)?\s*[:\-]*\s*([A-Z]{4})0[A-Z0-9]{6}\b""").find(header)
+            ?.groupValues?.get(1)?.uppercase()?.let { IFSC_BANKS[it] }
 
     /** Known bank name in [text] with the range it occupies (earliest mention wins). */
     fun findBank(text: String): Pair<String, IntRange>? {
@@ -116,6 +131,44 @@ object StatementText {
         }
         return name to hit.first
     }
+
+    /** Account holder's name from a "Name :- …" / "Customer Name: …" header line. */
+    fun detectHolder(header: String): String? =
+        Regex("""(?im)^\s*(?:customer\s*name|account\s*holder(?:\s*name)?|account\s*name|name)\s*[:\-]+\s*([A-Za-z][A-Za-z .]{2,59})\s*$""")
+            .find(header.take(4000))?.groupValues?.get(1)?.trim()?.takeIf { it.split(Regex("""\s+""")).size >= 2 }
+
+    /**
+     * Fixes debit/credit using the running balance: a row whose balance moved by exactly its amount gets the
+     * direction of that move (some banks, e.g. Axis CSV exports, label the DR/CR columns the other way round).
+     * The first row has no previous balance; it follows the majority of the rows that could be checked.
+     */
+    fun directionsFromBalance(lines: List<StatementLine>): List<StatementLine> {
+        if (lines.count { it.balance != null } < 2) return lines
+        val decided = arrayOfNulls<Direction>(lines.size)
+        var agree = 0; var flipped = 0
+        for (i in 1 until lines.size) {
+            val prev = lines[i - 1].balance ?: continue
+            val cur = lines[i].balance ?: continue
+            val l = lines[i]
+            val dir = when {
+                (prev - l.amount).compareTo(cur) == 0 -> Direction.DEBIT
+                (prev + l.amount).compareTo(cur) == 0 -> Direction.CREDIT
+                else -> continue
+            }
+            decided[i] = dir
+            if (dir == l.direction) agree++ else flipped++
+        }
+        if (flipped == 0) return lines
+        val majorityFlipped = flipped > agree
+        return lines.mapIndexed { i, l ->
+            val d = decided[i] ?: if (majorityFlipped) l.direction.opposite() else l.direction
+            if (d == l.direction) l else l.copy(direction = d)
+        }
+    }
+
+    private fun Direction.opposite() =
+        if (this == Direction.DEBIT) Direction.CREDIT
+        else Direction.DEBIT
 
     /** Last 4 digits of the account / card number printed in the header (masked or not). */
     fun detectLast4(text: String, card: Boolean): String? {

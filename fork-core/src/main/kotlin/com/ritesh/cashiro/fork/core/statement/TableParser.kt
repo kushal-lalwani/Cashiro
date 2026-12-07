@@ -54,38 +54,48 @@ class TableParser : StatementParser {
         val kind = when { isPaytm -> StatementKind.UPI_APP; isCard -> StatementKind.CARD; else -> StatementKind.BANK }
 
         var skipped = 0
-        val lines = rows.drop(c.headerRow + 1).mapNotNull { r ->
+        val raw = rows.drop(c.headerRow + 1).mapNotNull { r ->
             fun cell(i: Int?) = i?.let { r.getOrNull(it)?.trim() }.orEmpty()
             val dateCell = cell(c.date)
             if (dateCell.isBlank()) return@mapNotNull null
             if (c.status != null && Regex("""(?i)fail|pending|declin""").containsMatchIn(cell(c.status))) return@mapNotNull null
             val dateTok = StatementText.ANY_DATE.find(dateCell)?.value ?: StatementText.LEADING_DATE.find(dateCell)?.groupValues?.get(1)
                 ?: excelSerialDate(dateCell)
-                ?: return@mapNotNull null.also { if (dateCell.any(Char::isDigit)) skipped++ }
+                ?: return@mapNotNull null.also { if (dateCell.firstOrNull()?.isDigit() == true && r.size > 3) skipped++ }
             val date = StatementText.parseDate(dateTok) ?: return@mapNotNull null.also { skipped++ }
             val time = StatementText.parseTime(dateCell.substringAfter(dateTok, "")) ?: c.time?.let { StatementText.parseTime(cell(it)) }
             val (amount, dir) = amountAndDirection(r, c) ?: return@mapNotNull null.also { skipped++ }
             if (amount.signum() == 0) return@mapNotNull null
             val desc = StatementText.squash(cell(c.desc))
             val acct = if (kind == StatementKind.UPI_APP) UpiApp.account(cell(c.account)) else null
-            val cls = if (kind == StatementKind.UPI_APP) null else NarrationClassifier.classify(desc, dir, kind)
             StatementLine(
                 dateTime = time?.let { date.atTime(it) } ?: StatementText.atNoon(date),
                 description = desc, amount = amount, direction = dir,
                 balance = StatementText.parseAmount(cell(c.balance)),
-                reference = cell(c.ref).filter(Char::isLetterOrDigit).takeIf { it.length >= 9 } ?: cls?.reference ?: NarrationClassifier.referenceOf(desc),
-                merchant = if (kind == StatementKind.UPI_APP) UpiApp.merchant(desc) ?: desc.take(48) else cls?.merchant,
+                reference = cell(c.ref).filter(Char::isLetterOrDigit).takeIf { it.length >= 9 },
                 bankName = acct?.first, accountLast4 = acct?.second,
-                kindHint = if (kind == StatementKind.UPI_APP) UpiApp.hintFor(desc, dir, acct?.first) else cls?.hint,
                 dateOnly = time == null,
             )
         }
-        if (lines.isEmpty()) return null
-        val ordered = if (lines.first().dateTime.isAfter(lines.last().dateTime)) lines.reversed() else lines
+        if (raw.isEmpty()) return null
+        val chrono = if (raw.first().dateTime.isAfter(raw.last().dateTime)) raw.reversed() else raw
+        val ordered = StatementText.directionsFromBalance(chrono).map { l ->
+            if (kind == StatementKind.UPI_APP) {
+                l.copy(merchant = UpiApp.merchant(l.description) ?: l.description.take(48), kindHint = UpiApp.hintFor(l.description, l.direction, l.bankName))
+            } else {
+                val cls = NarrationClassifier.classify(l.description, l.direction, kind)
+                l.copy(
+                    reference = l.reference ?: cls.reference, merchant = cls.merchant, kindHint = cls.hint,
+                    dateTime = if (l.dateOnly && cls.time != null) l.dateTime.toLocalDate().atTime(cls.time) else l.dateTime,
+                    dateOnly = l.dateOnly && cls.time == null,
+                )
+            }
+        }
         val period = StatementText.detectPeriod(preamble)
         val first = ordered.first()
         return Statement(
             source = if (isPaytm) "paytm" else id, kind = kind,
+            holderName = if (kind == StatementKind.UPI_APP) null else StatementText.detectHolder(preamble),
             bankName = if (kind == StatementKind.UPI_APP) null else bank,
             accountLast4 = if (kind == StatementKind.UPI_APP) null else StatementText.detectLast4(preamble, card = isCard),
             lines = if (isPaytm) UpiApp.addWalletLegs(ordered) else ordered,
