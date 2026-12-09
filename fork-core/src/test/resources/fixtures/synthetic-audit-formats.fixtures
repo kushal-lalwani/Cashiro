@@ -176,3 +176,13 @@ expect: parsed=false
 sender: JK-JIOPAY-S
 body: Your last payment attempt of Rs. 395.00 on Apr 05, 2024 02:57:40 PM for Jio number XXXXXX0000 was unsuccessful. Please try again. Transaction ID : BR000000000
 expect: parsed=false
+
+## axis-neft-info-format-merchant
+sender: AX-AXISBK-S
+body: INR 20800.00 credited to A/c no. XX1234 on 07-02-25 at 17:08:15 IST. Info - NEFT/EXMP000000001136/EXAMPLECORP. Chk Bal https://example.in/x - Axis Bank
+expect: parsed=true kind=INCOME amount=20800 merchant=EXAMPLECORP ref=EXMP000000001136
+
+## axis-ift-merchant
+sender: AX-AXISBK-S
+body: INR 3667.00 credited to A/c no. XX1234 on 07-11-24 at 16:38:57 IST. Info - IFT/examplecorp/X2202. Chk Bal https://example.in/x - Axis Bank
+expect: parsed=true kind=INCOME amount=3667 merchant=examplecorp

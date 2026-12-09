@@ -372,6 +372,41 @@ class StatementImportTest {
         assertEquals(BigDecimal("65300.00"), totals.income.setScale(2))
     }
 
+    @Test
+    fun `Axis Neo RuPay card layout - summary, UPI on credit card, split refund, adjustments, totals check`() {
+        val s = StatementImporter.parse(StatementInput.Text(res("axis-neo-card.txt")))
+        assertEquals("card-pdf", s.source)
+        assertEquals("4321", s.accountLast4)
+        assertEquals(11, s.lines.size)
+        assertEquals(0, BigDecimal("2159.00").compareTo(s.totalDue))
+        assertEquals(0, BigDecimal("110.00").compareTo(s.minDue))
+        assertEquals(LocalDate.of(2026, 12, 12), s.dueDate)
+        assertEquals(LocalDate.of(2026, 11, 22), s.statementDate)
+        assertEquals(LocalDate.of(2026, 10, 24), s.periodFrom)
+        assertEquals(0, BigDecimal("200000.00").compareTo(s.creditLimit))
+        assertEquals(0, BigDecimal("197841.00").compareTo(s.availableCredit))
+        assertTrue(s.warnings.isEmpty(), "lines add up to the statement totals: ${s.warnings}")
+
+        fun line(amount: String, dir: Direction) = s.lines.single { it.amount.compareTo(BigDecimal(amount)) == 0 && it.direction == dir }
+        assertEquals("RAVI KUMAR", line("40.00", Direction.DEBIT).merchant)
+        assertEquals("ASSPL", line("3000.00", Direction.DEBIT).description)
+        assertEquals("RELIANCE RETAIL LIMITED", line("1157.00", Direction.DEBIT).merchant)
+        assertEquals(hint(TxnKind.TRANSFER, KindTag.CARD_PAYMENT), line("1000.00", Direction.CREDIT).kindHint)
+        assertEquals(hint(TxnKind.REFUND), line("2900.00", Direction.CREDIT).kindHint)
+        assertEquals(hint(TxnKind.REFUND), line("100.00", Direction.CREDIT).kindHint)
+        assertEquals(hint(TxnKind.REFUND), line("120.00", Direction.CREDIT).kindHint)
+        assertEquals("UPI credit adjustment", line("120.00", Direction.CREDIT).merchant)
+        assertEquals(hint(TxnKind.REFUND), line("50.00", Direction.CREDIT).kindHint)
+        assertEquals("BURGERKING", line("50.00", Direction.CREDIT).merchant)
+    }
+
+    @Test
+    fun `card totals check warns when a line is missing`() {
+        val text = res("axis-neo-card.txt").lines().filterNot { it.contains("TINTERNETPRIVATELIMITED") }.joinToString("\n")
+        val s = StatementImporter.parse(StatementInput.Text(text))
+        assertTrue(s.warnings.any { it.contains("purchases and charges add up to 5154.00") }, "${s.warnings}")
+    }
+
     private fun xlsx(rows: List<List<String>>): ByteArray {
         val strings = rows.flatten().distinct()
         val sheet = buildString {

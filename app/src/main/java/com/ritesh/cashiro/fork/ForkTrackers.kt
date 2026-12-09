@@ -98,6 +98,11 @@ class ForkTrackers @Inject constructor(
 
     /** Books the release of the full blocked amount on the block's account and saves the settled IPO. */
     private suspend fun release(ipo: Ipo, date: LocalDateTime, label: String) {
+        if (ipo.accountKey.substringAfter('|').isBlank()) {
+            // The block named no account, so it never lowered a balance: nothing to book back.
+            tracker.upsertIpo(ipo.toEntity())
+            return
+        }
         val unblockId = synthetic(ipo, ipo.amountBlocked, TransactionType.INCOME, TxnKind.UNBLOCK, label, date)
         val hash = transactionDao.getTransactionById(unblockId)?.transactionHash
         tracker.upsertIpo(ipo.copy(unblockHash = hash).toEntity())

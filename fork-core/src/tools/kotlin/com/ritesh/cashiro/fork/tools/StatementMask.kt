@@ -53,10 +53,14 @@ fun main(args: Array<String>) {
 private fun pdfText(bytes: ByteArray, password: String): String {
     for (pw in listOf("", password).distinct()) {
         val doc = try { PDDocument.load(bytes, pw) } catch (e: InvalidPasswordException) { continue }
-        return doc.use { d ->
+        val text = doc.use { d ->
             d.isAllSecurityToBeRemoved = true
             PDFTextStripper().apply { sortByPosition = true }.getText(d)
         }
+        if (com.ritesh.cashiro.fork.core.statement.StatementText.looksLikePicture(text)) {
+            error(com.ritesh.cashiro.fork.core.statement.StatementText.PICTURE_PDF)
+        }
+        return text
     }
     error(if (password.isEmpty()) "PDF is password-protected: set PDF_PASSWORD (read -rs PDF_PASSWORD; export PDF_PASSWORD)" else "Wrong PDF_PASSWORD")
 }

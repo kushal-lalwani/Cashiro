@@ -42,12 +42,12 @@ class ForkAccountInference @Inject constructor(
 
     /**
      * An SMS row with a bank but no account: if that bank has exactly one non-card account, book it there.
-     * IPO block/unblock rows are left to the IPO tracker (a release must land where the block was).
+     * Release (UNBLOCK) rows are left to the IPO tracker: a release must land where the block was.
      */
     suspend fun inferAccount(row: TransactionEntity): TransactionEntity {
         if (!row.accountNumber.isNullOrBlank() || row.smsBody == null || row.bankName.isNullOrBlank()) return row
         val kind = forkDb.ledgerDao().meta(row.id)?.kind
-        if (kind == TxnKind.BLOCK.name || kind == TxnKind.UNBLOCK.name) return row
+        if (kind == TxnKind.UNBLOCK.name) return row
         val only = savingsAccounts(row.bankName).singleOrNull() ?: return row
         return adopt(row, row.bankName, only)
     }

@@ -36,6 +36,8 @@ object NarrationClassifier {
     private val DEPOSIT = rx("""CLOSURE\s*PROCEEDS|(?<!REV\s)\bSWEEP\b|AUTO\s*SWEEP|\b(?:FD|TD|RD)\b[^/]{0,20}(?:CLOSURE|CLOSED|MATURITY|MATURED|INSTALL?MENT)|DEPOSIT\s*(?:CLOS|MATUR)|\bTO\s*(?:FD|RD)\b""")
     private val GATEWAY_REFUND = rx("""\bPAYU\b|BILLDESK|CCAVENUE""")
     private val P2M = rx("""\bUPI[/\-]P2M\b""")
+    private val CARD_UPI_MERCHANT_CREDIT = rx("""^UPI\s*PAYMENT\s*RECEIVED\s*/""")
+    private val CARD_UPI_ADJUSTMENT = rx("""^UPICC\s*/\s*CRADJ\b""")
     private val CARD_NAMED = rx("""CREDIT\s*CARD.{0,30}?(?:XX|X{2,}|\*{2,}|ENDING\s*(?:IN)?\s*)\s*(\d{4})\b""")
     private val CARD_TXN = rx("""^(?:ECOM|POS|ATM)?\s*PUR/([^/]+)/[^/]*/\d{6}/(\d{1,2}:\d{2})""")
     private val UPI_CHANNEL = rx("""\bUPI/P2[AM]/\d+/\d+/[^/]*/CHANNEL/([A-Za-z0-9 ]+)""")
@@ -62,6 +64,9 @@ object NarrationClassifier {
                 debit -> null
                 REFUND.containsMatchIn(d) -> KindHint(TxnKind.REFUND)
                 REVERSAL.containsMatchIn(d) -> KindHint(TxnKind.REVERSAL)
+                // RuPay UPI on a credit card: money back from a merchant ("UPI PAYMENT RECEIVED/<merchant VPA>"), or the
+                // issuer's adjustment for a UPI transaction ("UPICC/CRADJ/<ref>/<date>"). Neither is a bill payment.
+                CARD_UPI_MERCHANT_CREDIT.containsMatchIn(d) || CARD_UPI_ADJUSTMENT.containsMatchIn(d) -> KindHint(TxnKind.REFUND)
                 CASHBACK.containsMatchIn(d) -> KindHint(TxnKind.INCOME)
                 CARD_PAYMENT_IN.containsMatchIn(d) -> KindHint(TxnKind.TRANSFER, KindTag.CARD_PAYMENT)
                 // Unknown card credit: most are refunds from merchants.
@@ -99,11 +104,15 @@ object NarrationClassifier {
     /** Best-effort counterparty name from common Indian narration layouts. */
     fun merchantOf(d: String): String? {
         cardNamed(d)?.let { return "Credit Card XX$it" }
+        if (CARD_UPI_ADJUSTMENT.containsMatchIn(d)) return "UPI credit adjustment"
+        Regex("""(?i)^UPI\s*PAYMENT\s*RECEIVED\s*/\s*([A-Za-z0-9]+)""").find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }
         CARD_TXN.find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }
         UPI_CHANNEL.find(d)?.let { m -> m.groupValues[1].trim().uppercase().let { c -> return CHANNEL_NAMES[c] ?: clean(c) } }
         if (Regex("""(?i)\bInt\.?\s*Pd\b|INTEREST\s*(?:PAID|CREDIT)""").containsMatchIn(d)) return "Interest"
         if (Regex("""(?i)CLOSURE\s*PROCEEDS""").containsMatchIn(d)) return "Deposit closure"
         if (Regex("""(?i)\bCARD\s*CHARGES?\b""").containsMatchIn(d)) return "Card charges"
+        // RuPay UPI on a credit card: "UPI/<PAYEE NAME>/<vpa>/…"
+        Regex("""(?i)^UPI/(?!(?:P2[AM]|CR|DR|REV|RET|RFND|REFUND|REVERSAL|COLLECT|MANDATE|PAY)/|[0-9])([A-Za-z][^/]{1,60})/""").find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }
         UPI_PATH.find(d)?.let { m -> clean(m.groupValues[2])?.let { return it } }
         UPI_PATH_NAME_FIRST.find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }
         RAIL_PATH.find(d)?.let { m -> clean(m.groupValues[1])?.let { return it } }

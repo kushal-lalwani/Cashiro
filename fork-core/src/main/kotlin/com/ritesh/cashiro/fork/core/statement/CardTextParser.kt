@@ -41,7 +41,7 @@ class CardTextParser : StatementParser {
             var desc = line.substring(0, m.range.first).replaceFirst(dateTok, "")
             desc = StatementText.ANY_DATE.replace(desc, " ")
             desc = desc.replace(Regex("""\s\d{1,6}\s*$"""), " ") // reward-points column
-            desc = StatementText.squash(desc)
+            desc = StatementText.squash(desc).replace(CATEGORY_AT_END, "").trim()
             if (desc.isBlank() || isSummaryRow(desc)) return
             val c = NarrationClassifier.classify(desc, dir, StatementKind.CARD)
             rows += StatementLine(
@@ -59,23 +59,58 @@ class CardTextParser : StatementParser {
             }
         }
         if (rows.isEmpty()) return null
+        val warnings = buildList {
+            if (skipped > 0) add("$skipped dated line(s) had no readable amount")
+            balanceCheck(lines, rows)?.let { add(it) }
+        }
         return Statement(
             source = id, kind = StatementKind.CARD,
             bankName = StatementText.detectBank(text), accountLast4 = StatementText.detectLast4(text, card = true),
             lines = rows, periodFrom = summary.period?.first, periodTo = summary.period?.second,
             totalDue = summary.totalDue, minDue = summary.minDue, statementDate = summary.statementDate ?: summary.period?.second,
             dueDate = summary.dueDate, creditLimit = summary.creditLimit,
-            warnings = if (skipped > 0) listOf("$skipped dated line(s) had no readable amount") else emptyList(),
+            availableCredit = summary.availableCredit,
+            warnings = warnings,
         )
     }
+
+    /** Merchant-category column some issuers print before the amount (Axis: RESTAURANTS, DEPT STORES, MISC STORE…). */
+    private val CATEGORY_AT_END = Regex(
+        """\s+(?:RESTAURANTS?|DEPT\.?\s*STORES?|MISC\.?\s*STORES?|GROCERY(?:\s*STORES?)?|FOOD|FUEL|TRAVEL|AIRLINES?|HOTELS?|""" +
+            """ENTERTAINMENT|UTILITIES|APPAREL|ELECTRONICS|MEDICAL|HEALTH(?:CARE)?|EDUCATION|JEWELL?ERY|TELECOM|INSURANCE|""" +
+            """GOVERNMENT|AUTO\s*SERVICES?|RAILWAYS?|SERVICES|SHOPPING|LIFESTYLE|BILL\s*PAYMENTS?|OTHERS?)$""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private fun isSummaryRow(desc: String) =
         Regex("""(?i)^(?:opening|previous)\s+balance|^total\b|^closing\s+balance|^(?:minimum|total)\s+(?:amount|payment)\s+due""").containsMatchIn(desc)
 
     data class Summary(
         val totalDue: BigDecimal?, val minDue: BigDecimal?, val dueDate: LocalDate?, val statementDate: LocalDate?,
-        val period: Pair<LocalDate, LocalDate>?, val creditLimit: BigDecimal?,
+        val period: Pair<LocalDate, LocalDate>?, val creditLimit: BigDecimal?, val availableCredit: BigDecimal? = null,
     )
+
+    /**
+     * "Previous Balance - Payments - Credits + Purchase + Cash Advance + Other Debit&Charges = Total Payment Due" and its
+     * value row: the statement's own totals. Returns a warning when the parsed lines do not add up to them (a missed
+     * or misread line), null when they match or the row is absent.
+     */
+    fun balanceCheck(lines: List<String>, rows: List<StatementLine>): String? {
+        val i = lines.indexOfFirst { Regex("""(?i)previous\s+balance.{0,40}payments.{0,40}credits.{0,40}purchase""").containsMatchIn(it) }
+        if (i < 0) return null
+        val vals = MONEY_TOKEN.findAll(lines.getOrNull(i + 1).orEmpty()).map { StatementText.money(it.groupValues[1], it.groupValues[2]) }.toList()
+        if (vals.size < 7) return null
+        val (payments, credits) = vals[1] to vals[2]
+        val debitsExpected = vals[3] + vals[4] + vals[5]
+        val creditsExpected = payments + credits
+        val debits = rows.filter { it.direction == Direction.DEBIT }.fold(BigDecimal.ZERO) { a, l -> a + l.amount }
+        val creditsSeen = rows.filter { it.direction == Direction.CREDIT }.fold(BigDecimal.ZERO) { a, l -> a + l.amount }
+        val problems = buildList {
+            if (debits.compareTo(debitsExpected) != 0) add("purchases and charges add up to $debits, the statement says $debitsExpected")
+            if (creditsSeen.compareTo(creditsExpected) != 0) add("payments and credits add up to $creditsSeen, the statement says $creditsExpected")
+        }
+        return if (problems.isEmpty()) null else "Lines don't match the statement totals: " + problems.joinToString("; ") + ". A line may be missing."
+    }
 
     private val MONEY_TOKEN = Regex("""(?:₹|Rs\.?|INR)?\s*(\d{1,3}(?:,\d{2,3})*|\d+)\.(\d{2})""")
 
@@ -83,6 +118,7 @@ class CardTextParser : StatementParser {
         "total" to Regex("""(?i)total\s+(?:payment|amount)\s+due"""),
         "min" to Regex("""(?i)min(?:imum)?\.?\s+(?:payment|amount)\s+due"""),
         "limit" to Regex("""(?i)(?<!available\s)(?<!cash\s)credit\s+limit"""),
+        "avail" to Regex("""(?i)available\s+credit\s+limit"""),
         "due" to Regex("""(?i)(?:payment\s+)?due\s+date"""),
         "stmt" to Regex("""(?i)statement\s+(?:generation\s+)?date"""),
         "period" to Regex("""(?i)statement\s+period|billing\s+period"""),
@@ -111,7 +147,7 @@ class CardTextParser : StatementParser {
             var mi = 0; var di = 0
             for ((k, _, _) in hits) {
                 when (k) {
-                    "total", "min", "limit" -> moneyVals.getOrNull(mi++)?.let { if (k in missing.map { m -> m.first }) found[k] = it }
+                    "total", "min", "limit", "avail" -> moneyVals.getOrNull(mi++)?.let { if (k in missing.map { m -> m.first }) found[k] = it }
                     "period" -> periodVal?.let { if (k in missing.map { m -> m.first }) found[k] = it.value }
                     else -> dateVals.getOrNull(di++)?.let { if (k in missing.map { m -> m.first }) found[k] = it }
                 }
@@ -128,11 +164,12 @@ class CardTextParser : StatementParser {
             statementDate = found["stmt"]?.let { StatementText.parseDate(it) },
             period = period,
             creditLimit = found["limit"]?.let(StatementText::parseAmount),
+            availableCredit = found["avail"]?.let(StatementText::parseAmount),
         )
     }
 
     private fun valueFor(key: String, s: String): String? = when (key) {
-        "total", "min", "limit" -> MONEY_TOKEN.find(s)?.value
+        "total", "min", "limit", "avail" -> MONEY_TOKEN.find(s)?.value
         "period" -> Regex("""(${StatementText.ANY_DATE.pattern})\s*(?:-|to|–)\s*(${StatementText.ANY_DATE.pattern})""", RegexOption.IGNORE_CASE).find(s)?.value
         else -> StatementText.ANY_DATE.find(s)?.value
     }

@@ -13,6 +13,14 @@ import java.util.Locale
 
 /** Date / amount / account helpers shared by the statement parsers. */
 object StatementText {
+    /** Shown when a PDF has no text layer, e.g. one printed or "saved as PDF" from a viewer to drop its password. */
+    const val PICTURE_PDF =
+        "This PDF is a picture (printed or scanned), so there is no text to read. Use the original PDF from the bank's " +
+            "email: Cashiro K opens it with your password."
+
+    /** True when extracted PDF text is (almost) empty: the pages are images. */
+    fun looksLikePicture(text: String): Boolean = text.count { it.isLetter() } < 40
+
 
     private const val MON = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*"
 

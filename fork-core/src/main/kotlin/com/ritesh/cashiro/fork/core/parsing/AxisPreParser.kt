@@ -112,6 +112,7 @@ class AxisPreParser(moneyFlow: MoneyFlowPreParser = MoneyFlowPreParser()) : Bank
         NEFT_CREDIT.find(body)?.let { m ->
             return p.copy(merchant = m.groupValues[2].trim().trimEnd('.').ifBlank { p.merchant }, reference = m.groupValues[1])
         }
+        IFT_CREDIT.find(body)?.let { m -> return p.copy(merchant = m.groupValues[1].trim()) }
         UPI_PARTY.find(body)?.let { m ->
             val name = m.groupValues[1].trim()
             if (name.isNotBlank() && p.merchant != name) return p.copy(merchant = name)
@@ -124,7 +125,9 @@ class AxisPreParser(moneyFlow: MoneyFlowPreParser = MoneyFlowPreParser()) : Bank
         private val TOWARDS = Regex("""(?i)created\s+towards\s+(.+?)\s+for\s+INR""")
         private val TOWARDS_DEBIT = Regex("""(?i)debited\s+towards\s+(.+?)\s+for\s+INR""")
         /** "Ref: NEFT/<UTR>/<REMITTER>" in credit SMS. */
-        private val NEFT_CREDIT = Regex("""(?i)Ref:\s*(?:NEFT|RTGS|IMPS)/([A-Z0-9]+)/([^.\n]+)""")
+        private val NEFT_CREDIT = Regex("""(?i)(?:Ref:|Info\s*-)\s*(?:NEFT|RTGS|IMPS)/([A-Z0-9]+)/([^./\n]+)""")
+        /** "Info - IFT/<name>/<ref>": a transfer from another Axis account. */
+        private val IFT_CREDIT = Regex("""(?i)Info\s*-\s*IFT/([^/\n]+)/""")
         /** "UPI/P2A/<ref>/<NAME>/<BANK> - Axis Bank" or "UPI/P2M/<ref>/<NAME> Not you?" */
         private val UPI_PARTY = Regex("""(?i)UPI/P2[AM]/[X0-9]+/([^/\n]+?)(?:/[^/\n]*)?\s*(?:-\s*Axis Bank|Not you\?|$)""")
     }

@@ -25,6 +25,7 @@ import com.ritesh.cashiro.fork.data.StatementRecordEntity
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.ritesh.cashiro.fork.core.statement.StatementText
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +102,7 @@ class ForkStatementImport @Inject constructor(
                 d.isAllSecurityToBeRemoved = true
                 PDFTextStripper().apply { sortByPosition = true }.getText(d)
             }
-            if (text.isBlank()) return ReadResult.Error("This PDF has no text (it may be a scanned image)")
+            if (StatementText.looksLikePicture(text)) return ReadResult.Error(StatementText.PICTURE_PDF)
             return ReadResult.Ok(StatementImporter.parse(StatementInput.Text(text), ownNames()), saved)
         }
         return if (password != null) ReadResult.WrongPassword else ReadResult.NeedsPassword
