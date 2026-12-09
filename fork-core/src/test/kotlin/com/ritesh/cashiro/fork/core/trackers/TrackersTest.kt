@@ -47,6 +47,59 @@ class TrackersTest {
     }
 
     @Test
+    fun `IPO names match across full, truncated and registrar-code forms`() {
+        assertTrue(IpoNames.matches("BELRISE INDUSTRIES L", "Belrise Industries Limited"))
+        assertTrue(IpoNames.matches("Nephrocare Health Se", "Nephrocare Health Services Limited"))
+        assertTrue(IpoNames.matches("SGLTL", "Standard Glass Lining Technology Limited"))
+        assertTrue(IpoNames.matches("GLOBECIVIL", "Globe Civil Projects Limited"))
+        assertFalse(IpoNames.matches("ICCL GROWW AUTOPAY", "Globe Civil Projects Limited"))
+        assertFalse(IpoNames.matches("Example Software LLC", "Example Engineering Limited"))
+    }
+
+    @Test
+    fun `a re-created mandate for the same IPO replaces the first block`() {
+        val first = created(ipo.onBlock(txn(14760, UpstreamType.EXPENSE), "SUNRISE PICTURES LI", emptyList()))
+        val d = ipo.onBlock(txn(14760, UpstreamType.EXPENSE, at = t0.plusHours(3)), "Sunrise Pictures Limited", listOf(first))
+        d as IpoTracker.Decision.Replace
+        assertEquals(first.id, d.released.id)
+        assertEquals(IpoStatus.UNBLOCKED, d.released.status)
+        assertEquals(IpoStatus.BLOCKED, d.created.status)
+    }
+
+    @Test
+    fun `registrar unblock with no account matches by amount and is booked on the block's account`() {
+        val app = created(ipo.onBlock(txn(14980, UpstreamType.EXPENSE), "Standard Glass Lining Technology Limited", emptyList()))
+        val other = created(ipo.onBlock(txn(14500, UpstreamType.EXPENSE), "Other Issue Limited", listOf(app)))
+        val kfin = txn(14980, UpstreamType.INCOME, at = t0.plusDays(6), merchant = "SGLTL").copy(bankName = "IPO registrar", accountLast4 = null)
+        val upd = ipo.onUnblock(kfin, listOf(app, other)) as IpoTracker.Decision.Update
+        assertEquals(app.id, upd.ipo.id)
+        assertEquals(app.accountKey, upd.adoptAccount)
+        assertFalse(upd.needsSyntheticUnblock)
+    }
+
+    @Test
+    fun `a debit naming an open IPO is its allotment`() {
+        val app = created(ipo.onBlock(txn(14940, UpstreamType.EXPENSE), "BELRISE INDUSTRIES LIMITED", emptyList()))
+        val debit = txn(14940, UpstreamType.EXPENSE, at = t0.plusDays(5), merchant = "BELRISE INDUSTRIES L").copy(accountLast4 = null)
+        val upd = ipo.onNamedDebit(debit, listOf(app)) as IpoTracker.Decision.Update
+        assertEquals(IpoStatus.ALLOTTED, upd.ipo.status)
+        assertTrue(upd.needsSyntheticUnblock)
+        assertEquals(app.accountKey, upd.adoptAccount)
+        val unrelated = txn(3000, UpstreamType.EXPENSE, at = t0.plusDays(5), merchant = "ICCL GROWW AUTOPAY")
+        assertEquals(IpoTracker.Decision.None, ipo.onNamedDebit(unrelated, listOf(app)))
+    }
+
+    @Test
+    fun `blocks with no news after ten days are assumed released`() {
+        val app = created(ipo.onBlock(txn(15000, UpstreamType.EXPENSE), "ACME", emptyList()))
+        assertTrue(ipo.assumeReleased(listOf(app), t0.plusDays(9)).isEmpty())
+        val released = ipo.assumeReleased(listOf(app), t0.plusDays(30)).single()
+        assertEquals(IpoStatus.UNBLOCKED, released.status)
+        assertEquals("ASSUMED", released.source)
+        assertEquals(t0.plusDays(10), ipo.assumedReleaseDate(app, t0.plusDays(30)))
+    }
+
+    @Test
     fun `same-day same-amount applications are disambiguated by mandate reference`() {
         val a = created(ipo.onBlock(txn(15000, UpstreamType.EXPENSE, ref = "MANDATE111"), "A", emptyList()))
         val b = created(ipo.onBlock(txn(15000, UpstreamType.EXPENSE, ref = "MANDATE222"), "B", listOf(a)))

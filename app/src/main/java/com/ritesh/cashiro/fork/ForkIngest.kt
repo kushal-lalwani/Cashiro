@@ -25,14 +25,15 @@ class ForkIngest @Inject constructor(
     private val matchers: ForkMatchers,
     private val trackers: ForkTrackers,
     private val settings: ForkSettingsService,
+    private val accounts: ForkAccountInference,
 ) {
     private val mutex = Mutex()
 
     suspend fun onInserted(rowId: Long, entity: TransactionEntity, parsed: ParsedTransaction?) = mutex.withLock {
         try {
-            val row = entity.copy(id = rowId)
-            settings.applyAliasesTo(row)
-            recordHint(row, parsed?.kindHint)
+            settings.applyAliasesTo(entity.copy(id = rowId))
+            recordHint(entity.copy(id = rowId), parsed?.kindHint)
+            val row = accounts.inferAccount(entity.copy(id = rowId))
             matchers.attributeCardConfirmation(row)
             matchers.onInserted(row)
             if (row.smsBody == null || row.dateTime.isAfter(LocalDateTime.now().minusDays(2))) trackers.onRow(row)
@@ -44,6 +45,7 @@ class ForkIngest @Inject constructor(
     suspend fun onScanCompleted() = mutex.withLock {
         try {
             rebindByHash()
+            accounts.inferAll()
             matchers.onBatch()
             trackers.onBatch()
         } catch (e: Exception) {

@@ -38,6 +38,8 @@ data class LedgerTxn(
     val smsBody: String? = null,
 ) {
     val accountKey: String get() = accountKey(bankName, accountLast4)
+    /** False for rows that name no account (registrar SMS, some "Your A/c has been debited" alerts). */
+    val hasAccount: Boolean get() = !accountLast4.isNullOrBlank()
 
     /** Money direction for the account the row is booked on. */
     val direction: Direction

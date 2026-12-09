@@ -147,8 +147,12 @@ class ForkDebugReceiver : BroadcastReceiver() {
             .put("links", JSONArray(deps.forkDb().ledgerDao().allLinks().map { l ->
                 JSONObject().put("from", l.fromId).put("to", l.toId).put("type", l.type).put("amount", l.amount.toPlainString()).put("source", l.source)
             }))
+            .put("accounts", JSONArray(deps.accounts().all().map { a ->
+                JSONObject().put("bank", a.bankName).put("last4", a.last4).put("role", a.role).put("balance", a.latestBalance?.toPlainString())
+            }))
             .put("ipos", JSONArray(deps.forkDb().trackerDao().allIpos().map { i ->
                 JSONObject().put("name", i.name).put("status", i.status).put("blocked", i.amountBlocked.toPlainString())
+                    .put("source", i.source).put("blockDate", i.blockDate.toString()).put("account", i.accountKey)
                     .put("allotted", i.allottedAmount?.toPlainString()).put("unblockHash", i.unblockTxnHash)
             }))
             .put("reviews", JSONArray(deps.forkDb().reviewDao().all().filter { !it.resolved }.map { r ->

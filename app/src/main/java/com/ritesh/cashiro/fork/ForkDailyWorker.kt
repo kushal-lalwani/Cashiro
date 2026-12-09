@@ -55,6 +55,7 @@ class ForkDailyWorker @AssistedInject constructor(
                 dedupeKey = "$type:${txn.id}"))
         }
 
+        trackers.releaseStale(now)
         val ipos = trackers.ipos()
         for (ipo in trackers.overdue(ipos, now)) {
             created += insert(reviews, ReviewItemEntity(type = "IPO_STATUS", txnId = null, txnHash = ipo.blockHash,

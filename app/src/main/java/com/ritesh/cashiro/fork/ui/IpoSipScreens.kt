@@ -110,7 +110,10 @@ fun IpoTrackerScreen(onBack: () -> Unit, vm: IpoViewModel = hiltViewModel()) {
         history.forEach { ipo ->
             SectionCard(ipo.displayName) {
                 IpoDetails(ipo)
-                Row { TextButton(onClick = { renaming = ipo }) { Text("Edit") }; TextButton(onClick = { vm.delete(ipo) }) { Text("Delete") } }
+                Row {
+                    if (ipo.source == "ASSUMED") TextButton(onClick = { allotting = ipo }) { Text("I got shares") }
+                    TextButton(onClick = { renaming = ipo }) { Text("Edit") }; TextButton(onClick = { vm.delete(ipo) }) { Text("Delete") }
+                }
             }
         }
     }
@@ -132,7 +135,12 @@ private fun IpoDetails(ipo: Ipo) {
     LabelValue("Account", ipo.accountKey.replace("|", " ••"))
     ipo.allotted?.let { LabelValue("Allotted (invested)", money(it)) }
     if (ipo.status != IpoStatus.BLOCKED) LabelValue("Released", money(ipo.released))
-    if (ipo.source == "MANUAL") Text("Updated by you", style = MaterialTheme.typography.labelSmall)
+    when (ipo.source) {
+        "MANUAL" -> Text("Updated by you", style = MaterialTheme.typography.labelSmall)
+        "ASSUMED" -> Text("No allotment debit within 10 days, so treated as not allotted. Got shares? Tap \"I got shares\".",
+            style = MaterialTheme.typography.labelSmall)
+        "REPLACED" -> Text("Replaced by a newer mandate for the same IPO.", style = MaterialTheme.typography.labelSmall)
+    }
 }
 
 @Composable

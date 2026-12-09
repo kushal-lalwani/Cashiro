@@ -10,6 +10,7 @@ import com.ritesh.cashiro.fork.core.ledger.LedgerTxn
 import com.ritesh.cashiro.fork.core.ledger.LinkType
 import com.ritesh.cashiro.fork.core.trackers.Ipo
 import com.ritesh.cashiro.fork.core.trackers.IpoStatus
+import com.ritesh.cashiro.fork.core.trackers.IpoNames
 import com.ritesh.cashiro.fork.core.trackers.IpoTracker
 import com.ritesh.cashiro.fork.core.trackers.SipPlan
 import com.ritesh.cashiro.fork.core.trackers.SipTracker
@@ -32,6 +33,7 @@ class ForkTrackers @Inject constructor(
     private val forkDb: ForkDatabase,
     private val transactionDao: TransactionDao,
     private val addTransaction: AddTransactionUseCase,
+    private val accounts: ForkAccountInference,
 ) {
     private val ipoTracker = IpoTracker()
     private val sipTracker = SipTracker()
@@ -45,12 +47,24 @@ class ForkTrackers @Inject constructor(
         val kind = meta?.kind
         val lt = row.toLedger()
         val existing = tracker.allIpos().map { it.toCore() }
+        val name = row.merchantName.takeIf { it.isNotBlank() && !it.startsWith("your", true) }
         val decision = when {
-            kind == TxnKind.BLOCK.name -> ipoTracker.onBlock(lt, row.merchantName.takeIf { meta.tag == KindTag.IPO.name && it.isNotBlank() && !it.startsWith("your", true) }, existing)
-            kind == TxnKind.UNBLOCK.name -> ipoTracker.onUnblock(lt, existing)
-            (kind == TxnKind.INVESTMENT.name || row.transactionType == TransactionType.INVESTMENT) &&
-                lt.direction == com.ritesh.cashiro.fork.core.ledger.Direction.DEBIT && IpoTracker.looksLikeAllotment(row.smsBody) ->
-                ipoTracker.onAllotmentDebit(lt, existing)
+            kind == TxnKind.BLOCK.name -> ipoTracker.onBlock(lt, name.takeIf { meta.tag == KindTag.IPO.name }, existing)
+            kind == TxnKind.UNBLOCK.name -> ipoTracker.onUnblock(lt, existing, name)
+            lt.direction == com.ritesh.cashiro.fork.core.ledger.Direction.DEBIT && meta?.source != "MANUAL" &&
+                (kind == null || kind == TxnKind.EXPENSE.name || kind == TxnKind.INVESTMENT.name) -> {
+                val named = ipoTracker.onNamedDebit(lt, existing, name)
+                when {
+                    named != IpoTracker.Decision.None -> {
+                        // "Your A/c has been debited towards <company>": the allotment, an investment.
+                        forkDb.ledgerDao().upsertMeta(TxnMetaEntity(row.id, row.transactionHash, TxnKind.INVESTMENT.name, KindTag.IPO.name, source = "AUTO"))
+                        named
+                    }
+                    (kind == TxnKind.INVESTMENT.name || row.transactionType == TransactionType.INVESTMENT) && IpoTracker.looksLikeAllotment(row.smsBody) ->
+                        ipoTracker.onAllotmentDebit(lt, existing)
+                    else -> IpoTracker.Decision.None
+                }
+            }
             else -> IpoTracker.Decision.None
         }
         apply(decision, sourceRow = row)
@@ -59,11 +73,15 @@ class ForkTrackers @Inject constructor(
     private suspend fun apply(decision: IpoTracker.Decision, sourceRow: TransactionEntity?) {
         when (decision) {
             is IpoTracker.Decision.Create -> tracker.upsertIpo(decision.ipo.toEntity())
+            is IpoTracker.Decision.Replace -> {
+                release(decision.released, sourceRow?.dateTime ?: LocalDateTime.now(), "IPO release (mandate re-created)")
+                tracker.upsertIpo(decision.created.toEntity())
+            }
             is IpoTracker.Decision.Update -> {
+                val adoptTo = decision.adoptAccount
+                if (sourceRow != null && adoptTo != null) accounts.adopt(sourceRow, adoptTo)
                 if (decision.needsSyntheticUnblock) {
-                    val unblockId = synthetic(decision.ipo, decision.ipo.amountBlocked, TransactionType.INCOME, TxnKind.UNBLOCK, "IPO release")
-                    val hash = transactionDao.getTransactionById(unblockId)?.transactionHash
-                    tracker.upsertIpo(decision.ipo.copy(unblockHash = hash).toEntity())
+                    release(decision.ipo, sourceRow?.dateTime ?: LocalDateTime.now(), "IPO release")
                 } else tracker.upsertIpo(decision.ipo.toEntity())
                 if (sourceRow != null) linkToBlock(decision.ipo, sourceRow)
             }
@@ -75,6 +93,25 @@ class ForkTrackers @Inject constructor(
                 )
             )
             IpoTracker.Decision.None -> {}
+        }
+    }
+
+    /** Books the release of the full blocked amount on the block's account and saves the settled IPO. */
+    private suspend fun release(ipo: Ipo, date: LocalDateTime, label: String) {
+        val unblockId = synthetic(ipo, ipo.amountBlocked, TransactionType.INCOME, TxnKind.UNBLOCK, label, date)
+        val hash = transactionDao.getTransactionById(unblockId)?.transactionHash
+        tracker.upsertIpo(ipo.copy(unblockHash = hash).toEntity())
+        forkDb.reviewDao().resolveByKey("IPO_OVERDUE:${ipo.id}")
+    }
+
+    /**
+     * Applications still blocked [IpoTracker]'s release window after the block, as of [asOf]: no allotment debit
+     * and no release SMS (Axis sends neither for a non-allotment), so the money is back. "Mark allotted" undoes it.
+     */
+    suspend fun releaseStale(asOf: LocalDateTime = LocalDateTime.now()) {
+        val existing = tracker.allIpos().map { it.toCore() }
+        for (ipo in ipoTracker.assumeReleased(existing, asOf)) {
+            release(ipo, ipoTracker.assumedReleaseDate(ipo, asOf), "IPO release (no allotment)")
         }
     }
 
@@ -92,10 +129,16 @@ class ForkTrackers @Inject constructor(
         val rows = transactionDao.getTransactionsBetweenDatesList(LocalDateTime.now().minusYears(3), LocalDateTime.now().plusDays(1))
             .filter { !it.isDeleted && !it.isSample }
         val metas = forkDb.ledgerDao().allMeta().associateBy { it.txnId }
+        val blockNames = rows.filter { metas[it.id]?.kind == TxnKind.BLOCK.name }.map { it.merchantName }.distinct()
         rows.filter { r ->
             val k = metas[r.id]?.kind
-            k == TxnKind.BLOCK.name || k == TxnKind.UNBLOCK.name || IpoTracker.looksLikeAllotment(r.smsBody)
-        }.sortedBy { it.dateTime }.forEach { onRow(it) }
+            k == TxnKind.BLOCK.name || k == TxnKind.UNBLOCK.name || IpoTracker.looksLikeAllotment(r.smsBody) ||
+                (r.transactionType != TransactionType.INCOME && blockNames.any { IpoNames.matches(it, r.merchantName) })
+        }.sortedBy { it.dateTime }.forEach {
+            releaseStale(asOf = it.dateTime)
+            onRow(it)
+        }
+        releaseStale()
     }
 
     /** "Add IPO" for an application with no SMS: books the block on the account. */
@@ -114,6 +157,12 @@ class ForkTrackers @Inject constructor(
 
     /** "Mark allotted": INVESTMENT for the allotted amount + release of the block (net balance change − allotted). */
     suspend fun markAllotted(ipo: Ipo, amount: BigDecimal) {
+        if (ipo.status == IpoStatus.UNBLOCKED && ipo.source == "ASSUMED") {
+            // The block was already released automatically: only the investment is missing.
+            val investId = synthetic(ipo, amount, TransactionType.INVESTMENT, TxnKind.INVESTMENT, "IPO allotment")
+            tracker.upsertIpo(ipoTracker.allot(ipo, amount).copy(allotHash = transactionDao.getTransactionById(investId)?.transactionHash, source = "MANUAL").toEntity())
+            return
+        }
         if (ipo.status != IpoStatus.BLOCKED) return
         val investId = synthetic(ipo, amount, TransactionType.INVESTMENT, TxnKind.INVESTMENT, "IPO allotment")
         val releaseId = synthetic(ipo, ipo.amountBlocked, TransactionType.INCOME, TxnKind.UNBLOCK, "IPO release")
