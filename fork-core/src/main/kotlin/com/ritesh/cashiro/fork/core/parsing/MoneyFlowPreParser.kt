@@ -3,6 +3,7 @@ package com.ritesh.cashiro.fork.core.parsing
 import com.ritesh.cashiro.fork.core.KindHint
 import com.ritesh.cashiro.fork.core.KindTag
 import com.ritesh.cashiro.fork.core.TxnKind
+import com.ritesh.parser.core.ParsedTransaction
 import com.ritesh.parser.core.TransactionType
 import com.ritesh.parser.core.bank.BankParserFactory
 
@@ -25,6 +26,15 @@ class MoneyFlowPreParser(
             extraSenders.any { upper.contains(it) }
     }
 
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+        super.parse(smsBody, sender, timestamp)?.let { return it }
+        // Upstream sometimes accepts a zero-amount notice (e.g. a recharge summary); never save those.
+        val zero = BankParserFactory.getBuiltInParsers(sender)
+            .firstNotNullOfOrNull { runCatching { it.parse(smsBody, sender, timestamp) }.getOrNull() }
+            ?.takeIf { it.amount.signum() == 0 } ?: return null
+        return zero.copy(kindHint = KindHint.IGNORE)
+    }
+
     override val rules: List<KindRule> = listOf(
         // Reminders / future debits some upstream parsers accept as real transactions.
         KindRule(
@@ -33,6 +43,51 @@ class MoneyFlowPreParser(
             ignore = true,
             all = listOf(FUTURE),
             none = listOf(word("has been debited", "has been credited", "is debited", "is credited", "was debited", "was credited")),
+        ),
+        // Fund-house confirmations ("SIP purchase ... processed at the NAV"): the bank's debit SMS is the record.
+        KindRule(
+            id = "mf-confirmation",
+            hint = null,
+            ignore = true,
+            all = listOf(word("nav", "units", "folio")),
+            any = listOf(word("purchase", "sip purchase", "allotted", "processed", "redemption")),
+            none = listOf(word("debited from", "has been debited", "credited to your a/c", "credited to your account")),
+        ),
+        // Failed / unsuccessful attempts with no money moved.
+        KindRule(
+            id = "failed-attempt",
+            hint = null,
+            ignore = true,
+            all = emptyList(),
+            any = listOf(word("unsuccessful", "payment attempt", "has failed", "please try again")),
+            none = listOf(word("credited", "refunded", "reversed", "refund", "reversal", "debited")),
+        ),
+        // Bank marketing that mentions an amount ("spend Rs 2000 with your debit card ...").
+        KindRule(
+            id = "promo",
+            hint = null,
+            ignore = true,
+            all = emptyList(),
+            any = listOf(word("reward points", "offer", "hurry", "valid till", "t&cs apply", "t&c apply", "cashback up to", "apply now")),
+            none = listOf(word("debited", "credited", "spent", "withdrawn", "sent to", "received", "paid to", "txn", "transaction of")),
+        ),
+        // Mandate set-up / revoke / pause notices (autopay, subscriptions): no money moved.
+        KindRule(
+            id = "mandate-notice",
+            hint = null,
+            ignore = true,
+            all = listOf(word("mandate")),
+            any = listOf(word("revoked", "paused", "successfully created", "has been created", "use your upi app to block", "upi request")),
+            none = listOf(word("funds blocked", "has been debited", "debited from", "is debited"), IPO_STRICT),
+        ),
+        // ATM / cash withdrawal: money moves to cash, it is not spent yet.
+        KindRule(
+            id = "atm-withdrawal",
+            hint = KindHint(TxnKind.TRANSFER, KindTag.CASH_WITHDRAWAL),
+            all = listOf(DEBIT_WORD),
+            any = listOf(rx("atm-wdl|atm wdl|atm/cash|cash wdl|cash withdrawal|withdrawn at atm|atm withdrawal")),
+            none = listOf(FUTURE),
+            merchant = { "ATM withdrawal" },
         ),
         // Card side: "payment of Rs X received towards your credit card ..."
         KindRule(
@@ -71,7 +126,7 @@ class MoneyFlowPreParser(
         KindRule(
             id = "asba-unblock",
             hint = KindHint(TxnKind.UNBLOCK, KindTag.IPO),
-            all = listOf(IPO_CONTEXT),
+            all = listOf(IPO_STRICT),
             any = listOf(word("unblocked", "unblock", "released", "revoked", "lien removed", "lien released")),
             type = TransactionType.INCOME,
             merchant = ::ipoName,
@@ -80,9 +135,9 @@ class MoneyFlowPreParser(
             id = "asba-block",
             hint = KindHint(TxnKind.BLOCK, KindTag.IPO),
             all = listOf(IPO_CONTEXT, word("blocked", "block", "lien marked", "earmarked")),
-            none = listOf(FUTURE, rx("block\\s+(?:your\\s+)?(?:debit\\s+|credit\\s+)?card"), rx("sms\\s+block")),
+            none = listOf(FUTURE, rx("block\\s+(?:your\\s+)?(?:debit\\s+|credit\\s+)?card"), rx("sms\\s+block"), word("use your upi app to block", "upi request")),
             type = TransactionType.EXPENSE,
-            merchant = ::ipoName,
+            merchant = { b -> ipoName(b) ?: towardsName(b) },
         ),
         // Reversal of a failed/declined payment (money comes back, usually same day).
         KindRule(
@@ -139,9 +194,9 @@ class MoneyFlowPreParser(
         KindRule(
             id = "card-charges",
             hint = KindHint(TxnKind.EXPENSE, KindTag.CARD_CHARGES),
-            all = listOf(rx("card")),
+            all = listOf(rx("card"), word("debited", "charged", "levied", "billed", "applied", "dr")),
             any = listOf(word("finance charge", "finance charges", "late payment fee", "late fee", "annual fee", "joining fee", "gst on", "interest charged", "overlimit fee")),
-            none = listOf(FUTURE, word("waived", "reversed")),
+            none = listOf(FUTURE, word("waived", "reversed", "thank you for applying", "applying")),
         ),
     )
 
@@ -154,9 +209,13 @@ class MoneyFlowPreParser(
         private val SPEND_WORD = word("spent", "purchase", "purchased")
         private val SPEND_AT = rx("(?<![a-z0-9])at\\s+[a-z]")
         private val FUTURE = word("will be debited", "will be credited", "is due", "due on", "due date", "scheduled", "upcoming", "will be reversed", "will be refunded")
+        private val IPO_STRICT = word("asba", "ipo", "public issue", "application no", "bid", "lien")
         private val IPO_CONTEXT = word("asba", "ipo", "upi mandate", "mandate", "public issue", "bid", "application no", "lien")
 
         private val ipoNameRx = Regex("""(?i)(?:for|towards|in)\s+([A-Za-z0-9&.\- ]{2,40}?)\s+(?:ipo|public issue|issue)""")
+
+        private val towardsRx = Regex("""(?i)(?:created|revoked)\s+towards\s+(.+?)\s+for\s+(?:INR|Rs)""")
+        fun towardsName(body: String): String? = towardsRx.find(body)?.groupValues?.get(1)?.trim()
 
         /** IPO name if the SMS states it; the IPO tracker shows "Unnamed IPO" otherwise. */
         fun ipoName(body: String): String? = ipoNameRx.find(body)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }

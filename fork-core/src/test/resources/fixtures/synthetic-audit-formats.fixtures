@@ -1,0 +1,178 @@
+# Synthetic twins of the formats found in the 2026-12 SMS audit (no real data: names, numbers and refs are made up).
+
+## paytm-bank-upi-sent-own-format
+sender: VM-PAYTMB
+body: Rs.45.00 sent to tea.stall@ybl from Paytm Payments Bank a/c 91XX4321.UPI Ref 312345678901;Balance:https://m.paytm.me/pbCheckBal; Help:http://m.p-y.tm/care
+expect: parsed=true kind=EXPENSE type=EXPENSE amount=45 account=4321 merchant=tea.stall@ybl ref=312345678901 bank=Paytm_Payments_Bank
+
+## paytm-bank-upi-sent-your-account
+sender: BZPAYTMB
+body: Rs.24.00 sent to shop99@paytm from your Paytm a/c 91XX4321. Ref 412345678902. View your past payments at https://m.paytm.me/msg :PPBL
+expect: parsed=true kind=EXPENSE amount=24 account=4321 merchant=shop99@paytm
+
+## paytm-bank-upi-sent-with-balance
+sender: AD-PAYTMB
+body: Rs.122.00 sent to food@axisbank from your Paytm Payments Bank a/c 91XX4321. UPI Ref 512345678903 Avl Bal: Rs.130.4. :PPBL
+expect: parsed=true kind=EXPENSE amount=122 account=4321 balance=130.4
+
+## paytm-bank-received
+sender: VM-PAYTMB
+body: Rs.950.00 received from ASHA VERMA in PPBL a/c 91XX4321. UPI Ref 245512345678 Paytm se UPI: https://p.paytm.me/xCTH/pdc Query? http://m.p-y.tm/care
+expect: parsed=true kind=INCOME type=INCOME amount=950 account=4321
+
+## paytm-bank-received-older-format
+sender: AD-PYTMBK
+body: Rs. 14500 received in Paytm Payments Bank A/c 91XX4321 from RAVI KUMAR UPI Ref No 530712345678 Query? Contact us http://m.p-y.tm/care.
+expect: parsed=true kind=INCOME amount=14500 account=4321
+
+## paytm-bank-to-bank-account
+sender: AD-PAYTMB
+body: Rs.3490.4 sent to State Bank Of I - 9876 from your a/c. UPI Ref 895212345678. Queries? Visit http://m.p-y.tm/care :PPBL.
+expect: parsed=true kind=EXPENSE amount=3490.4 ref=895212345678
+
+## paytm-bank-imps
+sender: VM-PAYTMB
+body: Sent Rs.11000.00 from your PPBL a/c 91XX4321 to RAVI KUMAR a/c XX5555 on 09-04-2023. IMPS Ref no 534712345678. Need help? http://m.p-y.tm/care
+expect: parsed=true kind=EXPENSE amount=11000 account=4321
+
+## paytm-bank-add-money-is-wallet-topup
+sender: AX-PAYTMB
+body: You have paid Rs.466.00 via a/c 91XX4321 to Paytm Add Money on 23-10-2022. Ref No 1544712345 Check payment history at https://m.paytm.me/msg :PPBL
+expect: parsed=true kind=TRANSFER tag=WALLET_TOPUP amount=466 account=4321
+
+## paytm-bank-paid-to-wallet
+sender: TMPAYTMB
+body: Paid Rs.150.00 via your a/c 91XX4321 to TEST USER to Wallet on 04-07-2021. Ref No 0283112345. Queries? Call 0120-0000000
+expect: parsed=true kind=TRANSFER tag=WALLET_TOPUP amount=150
+
+## paytm-bank-debit-card
+sender: AX-PAYTMB
+body: Rs.700.00 paid at CITY FUEL STATION on 21-09-2022 using Debit Card. Avl Bal is Rs.162.6. Ref No. 448912345678. Queries? Call 0000000000 :PPBL
+expect: parsed=true kind=EXPENSE amount=700 balance=162.6
+
+## paytm-bank-business-settlement
+sender: BPPAYTMB
+body: Received Rs.555.00 in your a/c 91XX4321 from One97 Communications Limited on 31-8-2021.Ref no: 5C04AB1xyZ9K. Queries? Call 0000000000 :PPBL
+expect: parsed=true kind=INCOME amount=555 account=4321 merchant=Paytm_settlement
+
+## paytm-bank-fd-redemption-is-transfer
+sender: BPPAYTMB
+body: Rs. 1000.0(FD amount: Rs. 1000.0, Interest amount: Rs. 0) is added to your a/c for redemption of fixed deposit XXXXXXXX0001:PPBL
+expect: parsed=true kind=TRANSFER type=INCOME amount=1000
+
+## paytm-collect-request-ignored
+sender: AD-PAYTMB
+body: Swiggy has requested money on Paytm. On approving, Rs.124 will be debited from your account. http://m.p-y.tm/UPIpas :PPBL
+expect: parsed=false
+
+## paytm-wallet-spend
+sender: BPIPAYTM
+body: Paid Rs.150 to Zomato media Private L... from Paytm Balance. Updated Balance: Paytm Wallet- Rs 20. More Details: https://paytm.me/abc
+expect: parsed=true kind=EXPENSE amount=150 balance=20 bank=Paytm_Wallet
+
+## paytm-wallet-load
+sender: BPIPAYTM
+body: Rs. 102 transferred to Paytm wallet linked with XXXXXX0000. Updated Balance: Rs. 15. More Details: https://paytm.me/xyz
+expect: parsed=true kind=TRANSFER tag=WALLET_TOPUP type=INCOME amount=102
+
+## paytm-app-upi-notice-left-to-bank
+sender: VW-IPAYTM
+body: Paid Rs. 180 to CITY HOTEL with Paytm Ref 82012345678. For more details, visit http://m.p-y.tm/care
+expect: parsed=false
+
+## axis-ipo-mandate-block
+sender: AX-AXISBK-S
+body: UPI mandate has been successfully created towards Example Engineering Limited for INR 14980.00. Funds blocked from A/c no. XX1234. abc123@yesg - Axis Bank
+expect: parsed=true kind=BLOCK tag=IPO type=EXPENSE amount=14980 account=1234
+
+## axis-autopay-mandate-created-ignored
+sender: JD-AXISBK-S
+body: Your UPI ASPRESENTED mandate has been successfully created towards ICCL - Mutual Funds - Autopay from 29-05-25 to 29-05-55 for INR 15000.00 - Axis Bank
+expect: parsed=false
+
+## axis-subscription-mandate-revoked-ignored
+sender: AX-AXISBK-S
+body: Your UPI mandate has been successfully revoked towards Example Software LLC for INR 399.00 - Axis Bank
+expect: parsed=false
+
+## axis-term-deposit-is-transfer
+sender: AX-AXISBK-S
+body: Debit INR 15000.00
+  Axis Bank A/c XX1234
+  17-01-25 18:38:58
+  MOB-TD/XXXXXXXXXXX0001/TES
+  WhatsApp BAL to 0000000000 Not You? SMS BLOCKALL CustID to 0000000000
+expect: parsed=true kind=TRANSFER amount=15000 account=1234
+
+## axis-atm-withdrawal
+sender: AD-AXISBK-S
+body: Debit INR 200.00 A/c no. XXXX1234 30-10-2024 15:25:06 ATM-WDL/AXIS BANK L Bal INR 0.00 SMS BLOCKCARD 0000 to +910000000000, if not you-Axis Bank
+expect: parsed=true kind=TRANSFER tag=CASH_WITHDRAWAL amount=200 account=1234
+
+## axis-neft-salary-merchant-and-utr
+sender: AX-AXISBK-S
+body: INR 54800.00 credited to Axis Bank A/c XX1234 on 08-10-26 at 16:05:19 IST. Ref: NEFT/HDFCH00000012947/EXAMPLECORP.View bal: https://example.in/x
+expect: parsed=true kind=INCOME amount=54800 merchant=EXAMPLECORP ref=HDFCH00000012947
+
+## axis-upi-credit-merchant-without-bank
+sender: AX-AXISBK-S
+body: INR 15000.00 credited
+  A/c no. XX1234
+  29-05-25, 13:45:19 IST
+  UPI/P2A/XXXXXXXX3217/RAVI/BANK OF B - Axis Bank
+expect: parsed=true kind=INCOME amount=15000 merchant=RAVI
+
+## axis-card-application-not-a-charge
+sender: AX-AXISBK-S
+body: Thank you for applying for Axis Bank Neo RuPay Credit Card. Joining fee: INR 0, Annual fee: INR 0. Please note App ID MLP00000000001 for reference - Axis Bank
+expect: parsed=false
+
+## axis-card-statement-notice-ignored
+sender: AX-AXISBK-S
+body: Your statement for Axis Bank Credit Card no. XX4321 is generated. Due on: 12-07-26 Total amt: INR 5000.00 Min amt due: INR 250.00 Pay at axis.bank.in/ccpaynow
+expect: parsed=false
+
+## hdfc-ipo-collect-request-not-a-block
+sender: AD-HDFCBK-S
+body: UPI-Mandate: You have a UPI request of Rs. 14948.00 from Example Rentals Limited. Use your UPI app to block Application No EXAMPLEGROWW0001 -HDFC Bank
+expect: parsed=false
+
+## kfin-unblock-non-allotment
+sender: JM-KFINCR-S
+body: Your bank is instructed to unblock Rs. 14980.00 for EXENG IPO applno. GROWW0000000001 due to non-allotment. Please contact your bank or ignore if already unblocked. KFintech
+expect: parsed=true kind=UNBLOCK tag=IPO type=INCOME amount=14980 merchant=EXENG
+
+## kfin-part-allotment-left-to-bank-debit
+sender: JM-KFINCR-S
+body: Informed your Bank to debit Rs. 16785.00 towards part-allotment & unblock Rs. 104067.00 for EXP IPO appl no. GROWW0000000002. KFintech RTI
+expect: parsed=false
+
+## sbi-upi-credit-is-income
+sender: VM-SBIUPI
+body: Dear SBI User, your A/c X9876-credited by Rs.60 on 22Aug24 transfer from RAVI KUMAR Ref No 129012345678 -SBI
+expect: parsed=true kind=INCOME type=INCOME amount=60 account=9876 ref=129012345678
+
+## sbi-ipo-mandate-revoked-unblocks
+sender: JX-SBIUPI-S
+body: UPI-Mandate successfully Revoked towards EXAMPLE RENTALS LIMITED for Rs14948.00. Funds unblocked frm A/abc@okicici -SBI
+expect: parsed=true kind=UNBLOCK tag=IPO type=INCOME amount=14948
+
+## sbi-ipo-mandate-blocked
+sender: JK-SBIUPI-S
+body: UPI-Mandate successfully created towards EXAMPLE PLATFORMS LIMITED for Rs13428.00. Funds blocked frm A/abc@okaxis -SBI
+expect: parsed=true kind=BLOCK tag=IPO type=EXPENSE amount=13428
+
+## sbi-debit-card-promo-ignored
+sender: JD-SBIBNK
+body: Dear Customer, Celebrations or daily need, 400 reward points guaranteed ! Just spend Rs 2000 with SBI Debit Card ! Hurry - Valid till 28 Feb'25. T&Cs apply -SBI
+expect: parsed=false
+
+## fund-house-sip-confirmation-ignored
+sender: AD-HDFCMF-S
+body: Your SIP Purchase in Folio 0000000/00 under HDFC Large Cap Fund-DP-Growth for Rs. 1,999.90 has been processed at the NAV of 1000.123 for 1.999 units
+expect: parsed=false
+
+## jio-failed-attempt-not-a-refund
+sender: JK-JIOPAY-S
+body: Your last payment attempt of Rs. 395.00 on Apr 05, 2024 02:57:40 PM for Jio number XXXXXX0000 was unsuccessful. Please try again. Transaction ID : BR000000000
+expect: parsed=false

@@ -51,9 +51,10 @@ data class ParseOutcome(
                 TransactionType.BALANCE_UPDATE -> TxnKind.ADJUSTMENT
             }
 
-        /** Compares only the keys the fixture asserts. Amounts compare numerically. */
+        /** Compares only the keys the fixture asserts. Amounts compare numerically; `_` in an expected value stands for a space. */
         fun mismatches(expect: Map<String, String>, actual: Map<String, String>): List<String> =
-            expect.mapNotNull { (k, v) ->
+            expect.mapNotNull { (k, raw) ->
+                val v = if (k == "merchant" || k == "bank") raw.replace('_', ' ') else raw
                 val a = actual[k] ?: ""
                 val equal = if (k == "amount" || k == "balance") {
                     v.toBigDecimalOrNull()?.compareTo(a.toBigDecimalOrNull() ?: return@mapNotNull "$k: expected $v, got '$a'") == 0
