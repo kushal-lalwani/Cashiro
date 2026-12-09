@@ -156,6 +156,8 @@ def read_messages(path: str):
         if el.tag == "sms":
             yield dict(el.attrib)
             el.clear()
+        elif el.tag == "mms":
+            el.clear()  # MMS parts carry base64 media; drop them so big backups don't fill RAM
 
 
 def load_key(out_path: str) -> bytes:
