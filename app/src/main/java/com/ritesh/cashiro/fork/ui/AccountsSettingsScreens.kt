@@ -268,6 +268,22 @@ fun ForkSettingsScreen(onBack: () -> Unit, vm: ForkSettingsViewModel = hiltViewM
                 settings[com.ritesh.cashiro.fork.ForkCash.KEY_CASH_FROM_ATM]?.toBooleanStrictOrNull() ?: true,
             ) { vm.toggle(com.ritesh.cashiro.fork.ForkCash.KEY_CASH_FROM_ATM, it) }
         }
+        SectionCard("Payment app notifications") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Toggle(
+                "Read Amazon Pay, Paytm, CRED, PhonePe and GPay notifications",
+                "Off by default. Catches wallet spends and payments from accounts that send no SMS. A notification for a " +
+                    "payment the bank also sends an SMS for is dropped as a duplicate. Needs notification access.",
+                settings[com.ritesh.cashiro.fork.ForkSignals.KEY_WALLET_NOTIFICATIONS]?.toBooleanStrictOrNull() ?: false,
+            ) {
+                vm.toggle(com.ritesh.cashiro.fork.ForkSignals.KEY_WALLET_NOTIFICATIONS, it)
+                com.ritesh.cashiro.fork.ForkHooks.walletNotificationsEnabled = it
+            }
+            TextButton(onClick = {
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) { Text("Open notification access") }
+        }
         SectionCard("Merchant names") {
             Text("Rename a UPI ID once (e.g. xyz@ybl → Tea stall, Food). Applies to past and future transactions.",
                 style = MaterialTheme.typography.bodySmall)

@@ -9,7 +9,15 @@ import javax.inject.Singleton
 class ForkSignals @Inject constructor(
     private val cards: ForkCards,
     private val learning: ForkSmsLearning,
+    private val forkDb: com.ritesh.cashiro.fork.data.ForkDatabase,
 ) {
+    suspend fun walletNotificationsSetting(): Boolean =
+        forkDb.reviewDao().allSettings().firstOrNull { it.key == KEY_WALLET_NOTIFICATIONS }?.value?.toBooleanStrictOrNull() ?: false
+
+    companion object {
+        const val KEY_WALLET_NOTIFICATIONS = "wallet_notifications"
+    }
+
     suspend fun onUnparsed(sender: String, body: String, timestamp: Long) {
         try {
             cards.onUnparsed(sender, body, timestamp)

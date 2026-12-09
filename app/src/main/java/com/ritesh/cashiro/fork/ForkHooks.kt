@@ -41,6 +41,23 @@ object ForkHooks {
         signals?.onUnparsed(sender, body, timestamp)
     }
 
+    /** Wallet-app notifications (Amazon Pay, Paytm, CRED, PhonePe, GPay): off until the user turns them on. */
+    @Volatile var walletNotificationsEnabled: Boolean = false
+
+    /** Sender alias for a wallet app's notifications when enabled, else null (upstream ignores the package). */
+    fun walletAlias(packageName: String): String? =
+        if (walletNotificationsEnabled) com.ritesh.cashiro.fork.core.parsing.WalletApps.PACKAGES[packageName] else null
+
+    /** Title and text of a wallet-app notification (the amount is often in the title), or null for other apps. */
+    fun walletNotificationText(packageName: String, notification: android.app.Notification): String? {
+        if (walletAlias(packageName) == null) return null
+        val e = notification.extras ?: return null
+        val title = e.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = (e.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(android.app.Notification.EXTRA_TEXT))
+            ?.toString()?.trim().orEmpty()
+        return listOf(title, text).filter { it.isNotBlank() }.joinToString(". ").ifBlank { null }
+    }
+
     /** Called after an inbox scan finished saving (re-binds fork rows, runs batch matching). */
     suspend fun onScanCompleted() {
         ingest?.onScanCompleted()

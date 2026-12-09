@@ -37,7 +37,10 @@ object ForkBootstrap {
                 ForkHooks.resync = ep.resync()
                 ForkHooks.backup = ep.backup()
                 ForkHooks.signals = ep.signals()
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { ep.learning().loadRules() } }
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    runCatching { ep.learning().loadRules() }
+                    runCatching { ForkHooks.walletNotificationsEnabled = ep.signals().walletNotificationsSetting() }
+                }
                 ForkDailyWorker.schedule(context.applicationContext)
                 started = true
             } catch (e: Exception) {

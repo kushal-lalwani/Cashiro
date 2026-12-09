@@ -9,9 +9,9 @@ object BankNotificationConfig {
 
     private val allowedPackages: Set<String> = packageToAlias.keys
 
-    fun isAllowed(packageName: String): Boolean = allowedPackages.contains(packageName)
+    fun isAllowed(packageName: String): Boolean = allowedPackages.contains(packageName) || com.ritesh.cashiro.fork.ForkHooks.walletAlias(packageName) != null // Cashiro fork
 
-    fun senderAlias(packageName: String): String? = packageToAlias[packageName]
+    fun senderAlias(packageName: String): String? = packageToAlias[packageName] ?: com.ritesh.cashiro.fork.ForkHooks.walletAlias(packageName) // Cashiro fork
 
     fun extractMessage(notification: android.app.Notification): String? {
         val extras = notification.extras ?: return null

@@ -13,6 +13,7 @@ object ForkParsers {
         val moneyFlow = MoneyFlowPreParser()
         listOf(
             taught,
+            WalletNotificationParser(),
             PaytmPaymentsBankParser(),
             PaytmWalletParser(),
             IpoRegistrarParser(),

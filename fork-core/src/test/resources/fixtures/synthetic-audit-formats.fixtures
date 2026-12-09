@@ -191,3 +191,28 @@ expect: parsed=true kind=INCOME amount=3667 merchant=examplecorp
 sender: JD-CBSSBI-S
 body: Your A/C XXXXXXX9876 Credited INR 14,000.00 on 24/09/25 -Deposit of Cash at S0NW00000001 CDM. Avl Bal INR 16,052.22-SBI
 expect: parsed=true kind=TRANSFER tag=CASH_DEPOSIT type=INCOME amount=14000 account=9876
+
+## wallet-notification-amazon-pay-balance
+sender: NOTIF_AMAZONPAY
+body: Payment successful. ₹250 paid to Tea Stall using Amazon Pay balance
+expect: parsed=true kind=EXPENSE type=EXPENSE amount=250 merchant=Tea_Stall bank=Amazon_Pay_wallet
+
+## wallet-notification-upi-payment-from-bank
+sender: NOTIF_GPAY
+body: ₹1,200 paid to City Book Shop
+expect: parsed=true kind=EXPENSE amount=1200 merchant=City_Book_Shop bank=Google_Pay_(UPI)
+
+## wallet-notification-received
+sender: NOTIF_PHONEPE
+body: Received ₹500 from Ravi Kumar
+expect: parsed=true kind=INCOME type=INCOME amount=500 merchant=Ravi_Kumar
+
+## wallet-notification-offer-ignored
+sender: NOTIF_PAYTM
+body: Win cashback up to ₹100 on your next recharge. Offer ends today!
+expect: parsed=false
+
+## wallet-notification-request-ignored
+sender: NOTIF_GPAY
+body: Swiggy requested ₹215. Pay now
+expect: parsed=false

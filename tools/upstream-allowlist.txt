@@ -42,3 +42,5 @@ app/src/main/java/com/ritesh/cashiro/data/backup/BackupExporter.kt
 app/src/main/java/com/ritesh/cashiro/data/backup/BackupImporter.kt
 app/src/main/java/com/ritesh/cashiro/data/backup/SanitizationUtils.kt
 app/proguard-rules.pro
+app/src/main/java/com/ritesh/cashiro/receiver/BankNotificationConfig.kt
+app/src/main/java/com/ritesh/cashiro/receiver/BankNotificationListenerService.kt

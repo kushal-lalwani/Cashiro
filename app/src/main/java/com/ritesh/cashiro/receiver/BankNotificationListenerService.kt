@@ -33,7 +33,7 @@ class BankNotificationListenerService : NotificationListenerService() {
         if (!BankNotificationConfig.isAllowed(packageName)) return
 
         val notification = sbn.notification ?: return
-        val messageBody = BankNotificationConfig.extractMessage(notification) ?: return
+        val messageBody = com.ritesh.cashiro.fork.ForkHooks.walletNotificationText(packageName, notification) ?: BankNotificationConfig.extractMessage(notification) ?: return // Cashiro fork
         val senderAlias = BankNotificationConfig.senderAlias(packageName) ?: return
         val notificationId = sbn.id
 

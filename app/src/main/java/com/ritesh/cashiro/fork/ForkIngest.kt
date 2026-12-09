@@ -33,6 +33,7 @@ class ForkIngest @Inject constructor(
 
     suspend fun onInserted(rowId: Long, entity: TransactionEntity, parsed: ParsedTransaction?) = mutex.withLock {
         try {
+            if (dropNotificationDuplicate(entity.copy(id = rowId))) return@withLock
             settings.applyAliasesTo(entity.copy(id = rowId))
             recordHint(entity.copy(id = rowId), parsed?.kindHint)
             val row = accounts.inferAccount(entity.copy(id = rowId))
@@ -57,6 +58,28 @@ class ForkIngest @Inject constructor(
             trackers.onBatch()
         } catch (e: Exception) {
             Log.e(TAG, "fork post-scan failed", e)
+        }
+    }
+
+    /**
+     * A payment-app notification and the bank SMS for the same payment: keep the SMS (it names the account).
+     * Returns true when [row] itself was the duplicate and has been hidden.
+     */
+    private suspend fun dropNotificationDuplicate(row: TransactionEntity): Boolean {
+        val window = java.time.Duration.ofMinutes(15)
+        val dir = row.toLedger().direction
+        val near = transactionDao.getTransactionsBetweenDatesList(row.dateTime.minus(window), row.dateTime.plus(window))
+            .filter { it.id != row.id && !it.isDeleted && it.amount.compareTo(row.amount) == 0 && it.toLedger().direction == dir }
+        val fromApp = com.ritesh.cashiro.fork.core.parsing.WalletApps.isNotification(row.smsSender)
+        // Spends from the app's own wallet have no bank SMS: never a duplicate.
+        fun walletFunded(t: TransactionEntity) = t.bankName?.endsWith(" wallet") == true
+        return if (fromApp) {
+            if (walletFunded(row) || near.none { !com.ritesh.cashiro.fork.core.parsing.WalletApps.isNotification(it.smsSender) }) false
+            else { transactionDao.updateTransaction(row.copy(isDeleted = true)); true }
+        } else {
+            near.filter { com.ritesh.cashiro.fork.core.parsing.WalletApps.isNotification(it.smsSender) && !walletFunded(it) }
+                .forEach { transactionDao.updateTransaction(it.copy(isDeleted = true)) }
+            false
         }
     }
 
