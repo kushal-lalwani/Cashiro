@@ -54,15 +54,19 @@ object CardCycle {
         today: LocalDate = LocalDate.now(),
         policy: SpendPolicy = SpendPolicy(),
     ): CardCycleView {
-        val last = statements.filter { !it.statementDate.isAfter(today) }.maxByOrNull { it.statementDate }
-        val since = last?.statementDate ?: statementDay?.let { previousStatementDate(it, today) }
+        val latest = statements.filter { !it.statementDate.isAfter(today) }.maxByOrNull { it.statementDate }
+        // A statement older than one cycle is not this cycle's bill: roll forward on the same day of the month.
+        val stale = latest != null && ChronoUnit.DAYS.between(latest.statementDate, today) > STALE_AFTER_DAYS
+        val last = latest.takeUnless { stale }
+        val day = statementDay ?: latest?.statementDate?.dayOfMonth
+        val since = last?.statementDate ?: day?.let { previousStatementDate(it, today) }
         val window = if (since == null) txns else txns.filter { it.dateTime.toLocalDate().isAfter(since) }
         val activity = policy.cardActivity(window, state, cardAccounts)[accountKey] ?: SpendPolicy.CardActivity.ZERO
         val paid = activity.payments
         val billed = last?.totalDue
         val remaining = billed?.let { (it - paid).max(BigDecimal.ZERO) }
         val unbilled = (activity.spends - activity.credits).max(BigDecimal.ZERO)
-        val next = last?.statementDate?.plusMonths(1) ?: statementDay?.let { nextStatementDate(it, today) }
+        val next = last?.statementDate?.plusMonths(1) ?: day?.let { nextStatementDate(it, today) }
         val due = last?.dueDate
         val limit = statements.sortedByDescending { it.statementDate }.firstNotNullOfOrNull { it.creditLimit }
         val status = when {
@@ -74,13 +78,15 @@ object CardCycle {
             else -> DueStatus.DUE
         }
         return CardCycleView(
-            accountKey = accountKey, lastStatement = last, cycleStart = since?.plusDays(1), nextStatementDate = next,
+            accountKey = accountKey, lastStatement = latest, cycleStart = since?.plusDays(1), nextStatementDate = next,
             billed = billed, minDue = last?.minDue, dueDate = due, daysToDue = due?.let { ChronoUnit.DAYS.between(today, it) },
             paidSinceStatement = paid, remainingDue = remaining, unbilled = unbilled, creditLimit = limit,
             availableEstimate = limit?.let { it - (remaining ?: BigDecimal.ZERO) - unbilled },
             status = status,
         )
     }
+
+    private const val STALE_AFTER_DAYS = 35L
 
     /** True on the days a due reminder should go out: 3 days before, the day before and on the due date. */
     fun shouldRemind(v: CardCycleView): Boolean =

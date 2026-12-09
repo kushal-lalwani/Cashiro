@@ -75,7 +75,7 @@ private fun CycleCard(label: String, v: CardCycleView, openImport: () -> Unit, o
 }
 
 private fun statusText(v: CardCycleView): String = when (v.status) {
-    DueStatus.NO_STATEMENT -> "No statement yet"
+    DueStatus.NO_STATEMENT -> v.lastStatement?.let { "No statement since ${it.statementDate.format(cycleDay)}" } ?: "No statement yet"
     DueStatus.NOTHING_DUE -> "Nothing to pay this cycle"
     DueStatus.PAID -> "Bill paid"
     DueStatus.MIN_PAID -> "Minimum paid · ${money(v.remainingDue)} left"

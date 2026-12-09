@@ -69,6 +69,19 @@ class CardCycleTest {
     }
 
     @Test
+    fun `an old statement is not this cycle's bill - the cycle rolls forward on the same day`() {
+        val old = stmt.copy(statementDate = LocalDate.of(2026, 6, 23), dueDate = LocalDate.of(2026, 7, 12), totalDue = bd("0"))
+        val spendJuly = txn("700", UpstreamType.CREDIT, LocalDate.of(2026, 7, 10))
+        val spendNow = txn("300", UpstreamType.CREDIT, LocalDate.of(2026, 11, 30))
+        val v = CardCycle.view(card, listOf(old), listOf(spendJuly, spendNow), SpendPolicy.State(emptyList(), emptyList()), setOf(card), today = LocalDate.of(2026, 12, 9))
+        assertEquals(DueStatus.NO_STATEMENT, v.status)
+        assertEquals(LocalDate.of(2026, 11, 24), v.cycleStart)
+        assertEquals(LocalDate.of(2026, 12, 23), v.nextStatementDate)
+        same("300", v.unbilled)
+        assertNull(v.billed)
+    }
+
+    @Test
     fun `issuer notices - statement generated, due reminder, limit change`() {
         val at = LocalDateTime.of(2026, 7, 22, 9, 0)
         val gen = CardNoticeParser.parse("Your statement for Axis Bank Credit Card no. XX4321 is generated. Due on: 12-08-26 Total amt: INR 5,000.00 Min amt due: INR 250.00 Pay at axis.bank.in/ccpaynow", at)

@@ -13,6 +13,8 @@ object UnreadSms {
             """\bis\s+due\b|txn\.?\s+limit|transaction\s+limit|due\s+date|minimum\s+amount\s+due|statement\s+(?:is\s+)?generated|has\s+failed|unsuccessful"""
     )
 
+    private val NONZERO = Regex("""(?i)(?:rs\.?|inr|₹)\s*0*[1-9]""")
+
     fun looksFinancial(body: String): Boolean =
-        AMOUNT.containsMatchIn(body) && MOVED.containsMatchIn(body) && !NOISE.containsMatchIn(body)
+        AMOUNT.containsMatchIn(body) && NONZERO.containsMatchIn(body) && MOVED.containsMatchIn(body) && !NOISE.containsMatchIn(body)
 }
