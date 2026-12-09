@@ -61,5 +61,6 @@ class TaughtRulesTest {
         assertFalse(UnreadSms.looksFinancial("Example Store has requested money from you. Rs 200 will be debited on approval"))
         assertFalse(UnreadSms.looksFinancial("Get cashback up to Rs 500 on your next recharge! Apply now"))
         assertFalse(UnreadSms.looksFinancial("Hi, are we meeting today?"))
+        assertFalse(UnreadSms.looksFinancial("Welcome! Your current txn limit of INR 50,000 will be upgraded to INR 2 lakhs after 24 hrs"))
     }
 }

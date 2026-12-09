@@ -95,7 +95,7 @@ class SmsTransactionProcessor @Inject constructor(
         smsBody: String
     ): ProcessingResult {
         return try {
-            if (com.ritesh.cashiro.fork.ForkHooks.isIgnored(parsedTransaction)) return ProcessingResult(false, reason = "Not a transaction (fork rule)").also { com.ritesh.cashiro.fork.ForkHooks.onUnparsed(parsedTransaction.sender, smsBody, parsedTransaction.timestamp) }
+            if (com.ritesh.cashiro.fork.ForkHooks.isIgnored(parsedTransaction)) return ProcessingResult(false, reason = "Not a transaction (fork rule)").also { com.ritesh.cashiro.fork.ForkHooks.onUnparsed(parsedTransaction.sender, smsBody, parsedTransaction.timestamp, ignoredByRule = true) }
             // Convert to entity
             val entity = parsedTransaction.toEntity()
 

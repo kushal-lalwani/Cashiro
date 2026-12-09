@@ -37,8 +37,8 @@ object ForkHooks {
      * Called for an SMS from a known sender that produced no transaction (no parser result, or a fork rule said
      * "not a transaction"): card statement / due notices feed the card cycle; unread money SMS are listed for review.
      */
-    suspend fun onUnparsed(sender: String, body: String, timestamp: Long) {
-        signals?.onUnparsed(sender, body, timestamp)
+    suspend fun onUnparsed(sender: String, body: String, timestamp: Long, ignoredByRule: Boolean = false) {
+        signals?.onUnparsed(sender, body, timestamp, ignoredByRule)
     }
 
     /** Wallet-app notifications (Amazon Pay, Paytm, CRED, PhonePe, GPay): off until the user turns them on. */

@@ -18,10 +18,11 @@ class ForkSignals @Inject constructor(
         const val KEY_WALLET_NOTIFICATIONS = "wallet_notifications"
     }
 
-    suspend fun onUnparsed(sender: String, body: String, timestamp: Long) {
+    /** [ignoredByRule]: a fork rule decided it is not a transaction, so it is not listed under "Couldn't read". */
+    suspend fun onUnparsed(sender: String, body: String, timestamp: Long, ignoredByRule: Boolean = false) {
         try {
             cards.onUnparsed(sender, body, timestamp)
-            learning.onUnparsed(sender, body, timestamp)
+            if (!ignoredByRule) learning.onUnparsed(sender, body, timestamp)
         } catch (e: Exception) {
             Log.e("ForkSignals", "unparsed SMS handling failed", e)
         }
