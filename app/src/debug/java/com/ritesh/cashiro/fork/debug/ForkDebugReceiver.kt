@@ -44,6 +44,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
         fun accounts(): com.ritesh.cashiro.fork.ForkAccounts
         fun smsProcessor(): com.ritesh.cashiro.data.manager.SmsTransactionProcessor
         fun statementImport(): com.ritesh.cashiro.fork.ForkStatementImport
+        fun learning(): com.ritesh.cashiro.fork.ForkSmsLearning
     }
 
     override fun onReceive(context: Context, intent: Intent) {
