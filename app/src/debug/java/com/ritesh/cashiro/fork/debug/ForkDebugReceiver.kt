@@ -111,6 +111,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
             route == "accounts" -> com.ritesh.cashiro.fork.ui.ForkAccounts
             route == "ipos" -> com.ritesh.cashiro.fork.ui.ForkIpos
             route == "cards" -> com.ritesh.cashiro.fork.ui.ForkCardCycles
+            route == "unread" -> com.ritesh.cashiro.fork.ui.ForkUnreadSms
             route == "sips" -> com.ritesh.cashiro.fork.ui.ForkSips
             route == "settings" -> com.ritesh.cashiro.fork.ui.ForkSettings
             route == "import" -> com.ritesh.cashiro.fork.ui.ForkImport

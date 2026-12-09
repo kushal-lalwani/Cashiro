@@ -47,6 +47,7 @@ class ForkBackup @Inject constructor(
         val reviews: List<ReviewItemEntity> = emptyList(),
         val settings: List<ForkSettingEntity> = emptyList(),
         val statements: List<StatementRecordEntity>? = emptyList(),
+        val smsRules: List<com.ritesh.cashiro.fork.data.SmsRuleEntity>? = emptyList(),
     )
 
     @Volatile private var pending: Snapshot? = null
@@ -62,6 +63,7 @@ class ForkBackup @Inject constructor(
             meta = l.allMeta(), links = l.allLinks(), neverMatch = l.allNeverMatch(), profiles = a.allProfiles(),
             reconciliations = a.allReconciliations(), ipos = t.allIpos(), sips = t.allSips(), aliases = t.allAliases(),
             reviews = r.all(), settings = r.allSettings(), statements = forkDb.statementDao().all(),
+            smsRules = forkDb.smsDao().rules(),
         )
         zip.putNextEntry(ZipEntry(ENTRY))
         zip.write(gson.toJson(snap).toByteArray())
@@ -101,6 +103,8 @@ class ForkBackup @Inject constructor(
             snap.settings.forEach { r.putSetting(it) }
             val seen = forkDb.statementDao().all().map { it.source to it.importedAt }.toSet()
             forkDb.statementDao().insertAll(snap.statements.orEmpty().filter { replace || (it.source to it.importedAt) !in seen }.map { it.copy(id = 0) })
+            val rules = forkDb.smsDao().rules().map { it.senderKey to it.pattern }.toSet()
+            snap.smsRules.orEmpty().filter { replace || (it.senderKey to it.pattern) !in rules }.forEach { forkDb.smsDao().insertRule(it.copy(id = 0)) }
         }
         ingest.onScanCompleted() // re-bind ids by hash, drop orphans, re-run matching
     }

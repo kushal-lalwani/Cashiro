@@ -175,3 +175,30 @@ data class StatementRecordEntity(
     @ColumnInfo(name = "duplicate_count") val duplicateCount: Int,
     @ColumnInfo(name = "imported_at") val importedAt: LocalDateTime,
 )
+
+/** An SMS from a money sender that no parser could read ("Couldn't read" list). */
+@Entity(tableName = "unread_sms", indices = [Index(value = ["body_hash"], unique = true), Index("sender_key")])
+data class UnreadSmsEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "sender") val sender: String,
+    @ColumnInfo(name = "sender_key") val senderKey: String,
+    @ColumnInfo(name = "body") val body: String,
+    @ColumnInfo(name = "body_hash") val bodyHash: String,
+    @ColumnInfo(name = "received_at") val receivedAt: LocalDateTime,
+    /** NEW, IGNORED (not a transaction), TAUGHT (a rule now reads it). */
+    @ColumnInfo(name = "status") val status: String = "NEW",
+)
+
+/** A rule the user taught from an example SMS (see TaughtRule in fork-core). */
+@Entity(tableName = "sms_rule")
+data class SmsRuleEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "sender_key") val senderKey: String,
+    @ColumnInfo(name = "pattern") val pattern: String,
+    @ColumnInfo(name = "type") val type: String,
+    @ColumnInfo(name = "kind") val kind: String,
+    @ColumnInfo(name = "bank_name") val bankName: String,
+    @ColumnInfo(name = "ignore") val ignore: Boolean = false,
+    @ColumnInfo(name = "example") val example: String,
+    @ColumnInfo(name = "created_at") val createdAt: LocalDateTime = LocalDateTime.now(),
+)

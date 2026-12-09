@@ -6,9 +6,13 @@ import com.ritesh.parser.core.bank.BankParserFactory
 /** Installs the fork pre-parsers into upstream's parser factory. Idempotent; call once at app start. */
 object ForkParsers {
     /** Bank-specific pre-parsers from the SMS audit go before the generic money-flow rules. */
+    /** Rules the user taught from example SMS; the app replaces its rule list whenever rules change. */
+    val taught = TaughtRulesParser()
+
     val all: List<BankParser> by lazy {
         val moneyFlow = MoneyFlowPreParser()
         listOf(
+            taught,
             PaytmPaymentsBankParser(),
             PaytmWalletParser(),
             IpoRegistrarParser(),

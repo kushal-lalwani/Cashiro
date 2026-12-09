@@ -8,10 +8,12 @@ import javax.inject.Singleton
 @Singleton
 class ForkSignals @Inject constructor(
     private val cards: ForkCards,
+    private val learning: ForkSmsLearning,
 ) {
     suspend fun onUnparsed(sender: String, body: String, timestamp: Long) {
         try {
             cards.onUnparsed(sender, body, timestamp)
+            learning.onUnparsed(sender, body, timestamp)
         } catch (e: Exception) {
             Log.e("ForkSignals", "unparsed SMS handling failed", e)
         }

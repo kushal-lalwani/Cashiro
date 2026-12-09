@@ -29,6 +29,8 @@ enum class KindTag {
     CARD_CHARGES,
     /** ATM / cash withdrawal: money moved to cash, not spent yet. */
     CASH_WITHDRAWAL,
+    /** Cash deposited into a bank account (cash machine / branch): money moved out of cash. */
+    CASH_DEPOSIT,
 }
 
 /**

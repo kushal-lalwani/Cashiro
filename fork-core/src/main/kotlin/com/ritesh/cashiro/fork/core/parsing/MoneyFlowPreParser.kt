@@ -89,6 +89,16 @@ class MoneyFlowPreParser(
             none = listOf(FUTURE),
             merchant = { "ATM withdrawal" },
         ),
+        // Cash paid in at a cash deposit machine or branch: money moved from cash into the bank.
+        KindRule(
+            id = "cash-deposit",
+            hint = KindHint(TxnKind.TRANSFER, KindTag.CASH_DEPOSIT),
+            all = listOf(CREDIT_WORD),
+            any = listOf(rx("deposit of cash|cash deposit|cash deposited|by cash\\b|(?<![a-z])cdm(?![a-z])")),
+            none = listOf(FUTURE, word("reversal", "reversed", "refund")),
+            type = TransactionType.INCOME,
+            merchant = { "Cash deposit" },
+        ),
         // Card side: "payment of Rs X received towards your credit card ..."
         KindRule(
             id = "card-payment-received",

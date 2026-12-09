@@ -186,3 +186,8 @@ expect: parsed=true kind=INCOME amount=20800 merchant=EXAMPLECORP ref=EXMP000000
 sender: AX-AXISBK-S
 body: INR 3667.00 credited to A/c no. XX1234 on 07-11-24 at 16:38:57 IST. Info - IFT/examplecorp/X2202. Chk Bal https://example.in/x - Axis Bank
 expect: parsed=true kind=INCOME amount=3667 merchant=examplecorp
+
+## sbi-cash-deposit-machine-is-transfer-from-cash
+sender: JD-CBSSBI-S
+body: Your A/C XXXXXXX9876 Credited INR 14,000.00 on 24/09/25 -Deposit of Cash at S0NW00000001 CDM. Avl Bal INR 16,052.22-SBI
+expect: parsed=true kind=TRANSFER tag=CASH_DEPOSIT type=INCOME amount=14000 account=9876

@@ -62,6 +62,7 @@ class ForkTransactionViewModel @Inject constructor(
         val view: ForkActions.TxnView? = null,
         val accounts: List<ForkAccounts.Account> = emptyList(),
         val candidates: List<TransactionEntity> = emptyList(),
+        val paybacks: List<Pair<TransactionEntity, BigDecimal>> = emptyList(),
         val message: String? = null,
     )
 
@@ -97,12 +98,15 @@ class ForkTransactionViewModel @Inject constructor(
             actions.markReturned(txnId, type, amount, creditId)
         }
     fun clearPending() = run("Pending cleared") { actions.clearPending(txnId) }
+    fun markSplit(othersOwe: BigDecimal) = run("Split saved; link paybacks as they arrive") { actions.markSplit(txnId, othersOwe) }
+    fun loadPaybacks() = viewModelScope.launch { _state.value = _state.value.copy(paybacks = actions.paybackCandidates(txnId)) }
+    fun linkPayback(expenseId: Long) = run("Linked as a payback; it lowers that expense") { actions.linkPayback(txnId, expenseId) }
 }
 
 private fun TxnKind.label() = name.lowercase().replaceFirstChar { it.uppercase() }
 private val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm")
 
-private enum class Dialog { NONE, SELF_TRANSFER, CARD, REVERSED, REFUNDED }
+private enum class Dialog { NONE, SELF_TRANSFER, CARD, REVERSED, REFUNDED, SPLIT, PAYBACK }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -130,7 +134,15 @@ fun ForkTransactionScreen(
             LabelValue("Counts as", (view.kind?.label() ?: "upstream default") +
                 (view.meta?.tag?.let { " · ${it.lowercase().replace('_', ' ')}" } ?: ""), emphasize = true)
             LabelValue("Decided by", if (view.meta?.source == "MANUAL") "you (never changed automatically)" else "automatic rules")
-            view.meta?.status?.takeIf { it != "NONE" }?.let { status ->
+            if (view.meta?.status == "SPLIT_PENDING" || view.links.any { it.first.type == "REIMBURSEMENT" && it.first.fromId == txn.id }) {
+                val received = view.links.filter { it.first.type == "REIMBURSEMENT" && it.first.fromId == txn.id }
+                    .fold(BigDecimal.ZERO) { a, l -> a + l.first.amount }
+                val owed = view.meta?.pendingAmount ?: received
+                LabelValue("Friends owe", money(owed))
+                LabelValue("Paid back so far", money(received))
+                LabelValue("Your share", money(txn.amount - owed), emphasize = true)
+            }
+            view.meta?.status?.takeIf { it != "NONE" && it != "SPLIT_PENDING" }?.let { status ->
                 LabelValue("Status", status.lowercase().replace('_', ' ') + (view.meta.pendingAmount?.let { " · ${money(it)}" } ?: ""))
                 TextButton(onClick = vm::clearPending) { Text("Clear pending") }
             }
@@ -152,6 +164,9 @@ fun ForkTransactionScreen(
                 FilledTonalButton(onClick = { vm.loadCandidates(LinkType.REVERSAL); dialog = Dialog.REVERSED }, modifier = Modifier.fillMaxWidth()) { Text("Mark reversed") }
                 FilledTonalButton(onClick = { vm.loadCandidates(LinkType.REFUND); dialog = Dialog.REFUNDED }, modifier = Modifier.fillMaxWidth()) { Text("Mark refunded") }
                 OutlinedButton(onClick = { vm.setKind(TxnKind.INVESTMENT, KindTag.SIP) }, modifier = Modifier.fillMaxWidth()) { Text("Mark as SIP") }
+                OutlinedButton(onClick = { dialog = Dialog.SPLIT }, modifier = Modifier.fillMaxWidth()) { Text("Split with friends") }
+            } else {
+                FilledTonalButton(onClick = { vm.loadPaybacks(); dialog = Dialog.PAYBACK }, modifier = Modifier.fillMaxWidth()) { Text("Someone paying me back") }
             }
         }
 
@@ -196,6 +211,12 @@ fun ForkTransactionScreen(
             onDismiss = { dialog = Dialog.NONE },
             onConfirm = { type, amount, creditId -> vm.markReturned(type, amount, creditId); dialog = Dialog.NONE },
         )
+        Dialog.SPLIT -> SplitDialog(total = state.view?.txn?.amount ?: BigDecimal.ZERO, onDismiss = { dialog = Dialog.NONE }) { othersOwe ->
+            vm.markSplit(othersOwe); dialog = Dialog.NONE
+        }
+        Dialog.PAYBACK -> PaybackDialog(state.paybacks, onDismiss = { dialog = Dialog.NONE }) { expenseId ->
+            vm.linkPayback(expenseId); dialog = Dialog.NONE
+        }
         Dialog.NONE -> {}
     }
 }
@@ -288,6 +309,57 @@ private fun ReturnDialog(
                 Text(if (chosen == null) "Mark pending" else "Link")
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun SplitDialog(total: BigDecimal, onDismiss: () -> Unit, onConfirm: (BigDecimal) -> Unit) {
+    var share by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Split with friends") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("You paid ${money(total)}. Enter your share, or split equally. What friends send back is then linked here " +
+                    "and lowers this expense instead of counting as income.", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (2..5).forEach { n ->
+                        OutlinedButton(onClick = { share = (total - com.ritesh.cashiro.fork.core.ledger.Splits.othersShare(total, n)).toPlainString() }) {
+                            Text("÷ $n")
+                        }
+                    }
+                }
+                OutlinedTextField(share, { share = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Your share") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+        },
+        confirmButton = {
+            val mine = share.toBigDecimalOrNull()
+            TextButton(enabled = mine != null && mine >= BigDecimal.ZERO && mine < total, onClick = { onConfirm(total - mine!!) }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PaybackDialog(candidates: List<Pair<TransactionEntity, BigDecimal>>, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paying back which expense?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (candidates.isEmpty()) Text("No shared expense is waiting for this amount. Open the expense first and tap \"Split with friends\".")
+                candidates.forEach { (txn, remaining) ->
+                    Column(Modifier.fillMaxWidth().clickable { onPick(txn.id) }.padding(vertical = 8.dp)) {
+                        Text("${txn.merchantName} · ${money(txn.amount)}", style = MaterialTheme.typography.bodyMedium)
+                        Text("${txn.dateTime.format(dateFmt)} · friends still owe ${money(remaining)}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

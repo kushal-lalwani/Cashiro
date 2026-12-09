@@ -70,9 +70,17 @@ data class TxnMeta(
     val counterAccount: String? = null,
 )
 
-enum class TxnStatus { NONE, REVERSAL_PENDING, REFUND_PENDING }
+enum class TxnStatus {
+    NONE, REVERSAL_PENDING, REFUND_PENDING,
+    /** An expense shared with others: [TxnMeta.pendingAmount] is what they still owe you. */
+    SPLIT_PENDING,
+}
 
-enum class LinkType { TRANSFER, REFUND, REVERSAL, CARD_PAYMENT, IPO }
+enum class LinkType {
+    TRANSFER, REFUND, REVERSAL, CARD_PAYMENT, IPO,
+    /** Someone paying you back for (part of) a shared expense: lowers that expense like a refund. */
+    REIMBURSEMENT,
+}
 
 /** A pair of related transactions. [fromId] is the original / debit leg, [toId] the follow-up / credit leg. */
 data class TxnLink(

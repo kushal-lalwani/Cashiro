@@ -187,3 +187,36 @@ interface ForkStatementDao {
     @Insert
     suspend fun insertAll(records: List<StatementRecordEntity>)
 }
+
+@Dao
+interface ForkSmsDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertUnread(sms: UnreadSmsEntity): Long
+
+    @Query("SELECT * FROM unread_sms WHERE status = 'NEW' ORDER BY received_at DESC")
+    fun observeNew(): Flow<List<UnreadSmsEntity>>
+
+    @Query("SELECT * FROM unread_sms WHERE status = 'NEW' ORDER BY received_at DESC")
+    suspend fun allNew(): List<UnreadSmsEntity>
+
+    @Query("SELECT COUNT(*) FROM unread_sms WHERE status = 'NEW'")
+    fun observeNewCount(): Flow<Int>
+
+    @Query("SELECT * FROM unread_sms WHERE id = :id")
+    suspend fun unread(id: Long): UnreadSmsEntity?
+
+    @Query("UPDATE unread_sms SET status = :status WHERE id IN (:ids)")
+    suspend fun setStatus(ids: List<Long>, status: String)
+
+    @Insert
+    suspend fun insertRule(rule: SmsRuleEntity): Long
+
+    @Query("SELECT * FROM sms_rule ORDER BY id")
+    suspend fun rules(): List<SmsRuleEntity>
+
+    @Query("SELECT * FROM sms_rule ORDER BY id DESC")
+    fun observeRules(): Flow<List<SmsRuleEntity>>
+
+    @Query("DELETE FROM sms_rule WHERE id = :id")
+    suspend fun deleteRule(id: Long)
+}

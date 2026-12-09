@@ -260,6 +260,14 @@ fun ForkSettingsScreen(onBack: () -> Unit, vm: ForkSettingsViewModel = hiltViewM
                 settings[ForkLedger.KEY_WALLET_TOPUP_IS_SPEND]?.toBooleanStrictOrNull() ?: false,
             ) { vm.toggle(ForkLedger.KEY_WALLET_TOPUP_IS_SPEND, it) }
         }
+        SectionCard("Cash") {
+            Toggle(
+                "Track cash from ATM withdrawals",
+                "On: an ATM withdrawal moves money into your Cash wallet (not spending) and a cash deposit moves it back. " +
+                    "Add cash spends against the Cash wallet.",
+                settings[com.ritesh.cashiro.fork.ForkCash.KEY_CASH_FROM_ATM]?.toBooleanStrictOrNull() ?: true,
+            ) { vm.toggle(com.ritesh.cashiro.fork.ForkCash.KEY_CASH_FROM_ATM, it) }
+        }
         SectionCard("Merchant names") {
             Text("Rename a UPI ID once (e.g. xyz@ybl → Tea stall, Food). Applies to past and future transactions.",
                 style = MaterialTheme.typography.bodySmall)

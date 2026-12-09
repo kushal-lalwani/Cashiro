@@ -82,6 +82,7 @@ class ForkActions @Inject constructor(
             LinkType.REFUND -> { manualMeta(to, TxnKind.REFUND); settle(from) }
             LinkType.REVERSAL -> { manualMeta(to, TxnKind.REVERSAL); settle(from) }
             LinkType.IPO -> {}
+            LinkType.REIMBURSEMENT -> manualMeta(to, TxnKind.REFUND)
         }
         resolveReviews(fromId); resolveReviews(toId)
     }
@@ -156,6 +157,52 @@ class ForkActions @Inject constructor(
                 )
             )
         }
+    }
+
+    /** "Split with friends": you paid [othersOwe] on their behalf; paybacks will be linked to this expense. */
+    suspend fun markSplit(txnId: Long, othersOwe: BigDecimal) = mutex.withLock {
+        val txn = transactionDao.getTransactionById(txnId) ?: return@withLock
+        val existing = ledger.meta(txnId)
+        ledger.upsertMeta(
+            (existing ?: TxnMetaEntity(txnId, txn.transactionHash, TxnKind.EXPENSE.name)).copy(
+                source = MANUAL, status = TxnStatus.SPLIT_PENDING.name, pendingAmount = othersOwe.min(txn.amount),
+                statusSince = LocalDateTime.now(), updatedAt = LocalDateTime.now(),
+            )
+        )
+    }
+
+    /** "Someone paying me back": [creditId] repays (part of) the shared expense [expenseId]. */
+    suspend fun linkPayback(creditId: Long, expenseId: Long) = mutex.withLock {
+        val credit = transactionDao.getTransactionById(creditId) ?: return@withLock
+        val expense = transactionDao.getTransactionById(expenseId) ?: return@withLock
+        val meta = ledger.meta(expenseId)
+        val received = ledger.linksOf(expenseId).filter { it.type == LinkType.REIMBURSEMENT.name && it.fromId == expenseId }
+            .fold(BigDecimal.ZERO) { a, l -> a + l.amount }
+        val owed = meta?.pendingAmount ?: expense.amount
+        val amount = credit.amount.min((owed - received).max(BigDecimal.ZERO)).takeIf { it.signum() > 0 } ?: credit.amount
+        manualMeta(credit, TxnKind.REFUND)
+        ledger.insertLink(
+            TxnLinkEntity(fromId = expense.id, toId = credit.id, fromHash = expense.transactionHash, toHash = credit.transactionHash,
+                type = LinkType.REIMBURSEMENT.name, amount = amount, source = MANUAL, reason = "Paid back")
+        )
+        if (meta != null && received + amount >= owed) {
+            // Everyone has paid: keep the split amount for display, close the open status.
+            ledger.upsertMeta(meta.copy(status = TxnStatus.NONE.name, updatedAt = LocalDateTime.now()))
+        }
+        forkDb.reviewDao().resolveByKey("SPLIT_PAYBACK:$creditId")
+    }
+
+    /** Open shared expenses that [creditId] could be paying back (newest first). */
+    suspend fun paybackCandidates(creditId: Long): List<Pair<TransactionEntity, BigDecimal>> {
+        val credit = transactionDao.getTransactionById(creditId) ?: return emptyList()
+        val metas = ledger.allMeta().filter { it.status == TxnStatus.SPLIT_PENDING.name }
+        if (metas.isEmpty()) return emptyList()
+        val rows = metas.mapNotNull { transactionDao.getTransactionById(it.txnId) }.filter { !it.isDeleted }
+        val state = com.ritesh.cashiro.fork.core.ledger.SpendPolicy.State(
+            metas.map { it.toCore() }, ledger.allLinks().filter { it.type == LinkType.REIMBURSEMENT.name }.map { it.toCore() },
+        )
+        return com.ritesh.cashiro.fork.core.ledger.Splits.candidates(credit.toLedger(), rows.map { it.toLedger() }, state, java.time.Duration.ofDays(120))
+            .mapNotNull { o -> rows.firstOrNull { it.id == o.expense.id }?.let { it to o.remaining } }
     }
 
     suspend fun clearPending(txnId: Long) = mutex.withLock {

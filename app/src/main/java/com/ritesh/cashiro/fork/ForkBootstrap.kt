@@ -1,5 +1,7 @@
 package com.ritesh.cashiro.fork
 
+import kotlinx.coroutines.launch
+
 import android.content.Context
 import android.util.Log
 import com.ritesh.cashiro.fork.core.parsing.ForkParsers
@@ -18,6 +20,7 @@ object ForkBootstrap {
         fun resync(): ForkResync
         fun backup(): ForkBackup
         fun signals(): ForkSignals
+        fun learning(): ForkSmsLearning
     }
 
     @Volatile private var started = false
@@ -34,6 +37,7 @@ object ForkBootstrap {
                 ForkHooks.resync = ep.resync()
                 ForkHooks.backup = ep.backup()
                 ForkHooks.signals = ep.signals()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { ep.learning().loadRules() } }
                 ForkDailyWorker.schedule(context.applicationContext)
                 started = true
             } catch (e: Exception) {

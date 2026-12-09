@@ -25,6 +25,8 @@ import java.time.LocalDateTime
         ReviewItemEntity::class,
         ForkSettingEntity::class,
         StatementRecordEntity::class,
+        UnreadSmsEntity::class,
+        SmsRuleEntity::class,
     ],
     version = ForkDatabase.VERSION,
     exportSchema = true,
@@ -36,9 +38,10 @@ abstract class ForkDatabase : RoomDatabase() {
     abstract fun trackerDao(): ForkTrackerDao
     abstract fun reviewDao(): ForkReviewDao
     abstract fun statementDao(): ForkStatementDao
+    abstract fun smsDao(): ForkSmsDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "fork_ledger.db"
     }
 }
@@ -52,7 +55,16 @@ object ForkMigrations {
         }
     }
 
-    val ALL = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2)
+    val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+        override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS `unread_sms` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sender` TEXT NOT NULL, `sender_key` TEXT NOT NULL, `body` TEXT NOT NULL, `body_hash` TEXT NOT NULL, `received_at` TEXT NOT NULL, `status` TEXT NOT NULL)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_unread_sms_body_hash` ON `unread_sms` (`body_hash`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_unread_sms_sender_key` ON `unread_sms` (`sender_key`)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS `sms_rule` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sender_key` TEXT NOT NULL, `pattern` TEXT NOT NULL, `type` TEXT NOT NULL, `kind` TEXT NOT NULL, `bank_name` TEXT NOT NULL, `ignore` INTEGER NOT NULL, `example` TEXT NOT NULL, `created_at` TEXT NOT NULL)")
+        }
+    }
+
+    val ALL = arrayOf<androidx.room.migration.Migration>(MIGRATION_1_2, MIGRATION_2_3)
 }
 
 class ForkConverters {

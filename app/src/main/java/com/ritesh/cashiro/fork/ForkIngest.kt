@@ -26,6 +26,8 @@ class ForkIngest @Inject constructor(
     private val trackers: ForkTrackers,
     private val settings: ForkSettingsService,
     private val accounts: ForkAccountInference,
+    private val cash: ForkCash,
+    private val actions: ForkActions,
 ) {
     private val mutex = Mutex()
 
@@ -34,9 +36,13 @@ class ForkIngest @Inject constructor(
             settings.applyAliasesTo(entity.copy(id = rowId))
             recordHint(entity.copy(id = rowId), parsed?.kindHint)
             val row = accounts.inferAccount(entity.copy(id = rowId))
+            cash.onRow(row)
             matchers.attributeCardConfirmation(row)
             matchers.onInserted(row)
-            if (row.smsBody == null || row.dateTime.isAfter(LocalDateTime.now().minusDays(2))) trackers.onRow(row)
+            if (row.smsBody == null || row.dateTime.isAfter(LocalDateTime.now().minusDays(2))) {
+                trackers.onRow(row)
+                suggestPayback(row)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "fork ingest failed for $rowId", e)
         }
@@ -46,11 +52,28 @@ class ForkIngest @Inject constructor(
         try {
             rebindByHash()
             accounts.inferAll()
+            cash.onBatch()
             matchers.onBatch()
             trackers.onBatch()
         } catch (e: Exception) {
             Log.e(TAG, "fork post-scan failed", e)
         }
+    }
+
+    /** A credit that could be a friend paying back a shared expense: ask, never link on our own. */
+    private suspend fun suggestPayback(row: TransactionEntity) {
+        if (row.toLedger().direction != com.ritesh.cashiro.fork.core.ledger.Direction.CREDIT) return
+        val kind = forkDb.ledgerDao().meta(row.id)?.kind ?: com.ritesh.cashiro.fork.core.ledger.derivedKind(row.transactionType.name)?.name
+        if (kind != com.ritesh.cashiro.fork.core.TxnKind.INCOME.name) return
+        val (expense, _) = actions.paybackCandidates(row.id).firstOrNull() ?: return
+        forkDb.reviewDao().insert(
+            com.ritesh.cashiro.fork.data.ReviewItemEntity(
+                type = "SPLIT_PAYBACK", txnId = row.id, txnHash = row.transactionHash,
+                message = "${com.ritesh.cashiro.fork.ui.money(row.amount)} from ${row.merchantName}: paying you back for " +
+                    "${expense.merchantName}? Open it and tap \"Someone paying me back\".",
+                dedupeKey = "SPLIT_PAYBACK:${row.id}",
+            )
+        )
     }
 
     private suspend fun recordHint(row: TransactionEntity, rawHint: String?) {

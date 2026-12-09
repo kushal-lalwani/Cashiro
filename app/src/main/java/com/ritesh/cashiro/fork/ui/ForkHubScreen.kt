@@ -3,6 +3,7 @@ package com.ritesh.cashiro.fork.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
@@ -56,6 +57,7 @@ class ForkHubViewModel @Inject constructor(
     )
 
     val openReviews: StateFlow<Int> = forkDb.reviewDao().observeOpenCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val unreadSms: StateFlow<Int> = forkDb.smsDao().observeNewCount().stateIn(viewModelScope, SharingStarted.Eagerly, 0)
     private val _summary = MutableStateFlow(Summary())
     val summary: StateFlow<Summary> = _summary
 
@@ -86,6 +88,7 @@ class ForkHubViewModel @Inject constructor(
 fun ForkHubScreen(onBack: () -> Unit, open: (Any) -> Unit, vm: ForkHubViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { vm.refresh() }
     val reviews by vm.openReviews.collectAsState()
+    val unread by vm.unreadSms.collectAsState()
     val s by vm.summary.collectAsState()
     ForkScaffold(title = "Money flow", onBack = onBack) {
         SectionCard("This month") {
@@ -102,6 +105,7 @@ fun ForkHubScreen(onBack: () -> Unit, open: (Any) -> Unit, vm: ForkHubViewModel 
         }
         val items = listOf(
             HubItem("Needs attention", if (reviews == 0) "Nothing to review" else "$reviews item(s) to confirm", Icons.Rounded.NotificationsActive, ForkReview, reviews),
+            HubItem("Couldn't read", if (unread == 0) "Every money SMS was read" else "$unread message(s) · teach Cashiro K once", Icons.Rounded.Sms, ForkUnreadSms, unread),
             HubItem("Credit cards", "Bill, due date, paid and unbilled per card", Icons.Rounded.CreditCard, ForkCardCycles),
             HubItem("Import statement", "Bank, credit card, Paytm or GPay: PDF, CSV or Excel", Icons.Rounded.UploadFile, ForkImport),
             HubItem("IPO applications", if (s.activeIpoCount == 0) "No money blocked" else "${s.activeIpoCount} active · ${money(s.activeIpoBlocked)} blocked", Icons.Rounded.ShowChart, ForkIpos),

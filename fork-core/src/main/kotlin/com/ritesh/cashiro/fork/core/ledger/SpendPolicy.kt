@@ -94,7 +94,8 @@ class SpendPolicy(
                 }
             }
             TxnKind.REFUND -> {
-                val original = links.firstOrNull { it.type == LinkType.REFUND && it.toId == txn.id }?.let { lookup(it.fromId) }
+                val original = links.firstOrNull { (it.type == LinkType.REFUND || it.type == LinkType.REIMBURSEMENT) && it.toId == txn.id }
+                    ?.let { lookup(it.fromId) }
                 reduction(txn, original, kind)
             }
         }
