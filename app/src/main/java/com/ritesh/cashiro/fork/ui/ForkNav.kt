@@ -31,6 +31,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class ForkReconcile(val accountKey: String, val prefill: String? = null)
 @Serializable object ForkImport
 @Serializable object ForkSettings
+@Serializable object ForkCardCycles
 
 /**
  * Lets fork entry points inside upstream screens (which have no NavController) open fork screens.
@@ -61,6 +62,9 @@ fun NavGraphBuilder.forkGraph(navController: NavController) {
     composable<ForkReconcile> { entry -> entry.toRoute<ForkReconcile>().let { r -> ReconcileScreen(r.accountKey, onBack = back, prefill = r.prefill) } }
     composable<ForkImport> { StatementImportScreen(onBack = back, open = { navController.safeNavigate(it) }) }
     composable<ForkSettings> { ForkSettingsScreen(onBack = back) }
+    composable<ForkCardCycles> {
+        CardCycleScreen(onBack = back, openImport = { navController.safeNavigate(ForkImport) }, openReconcile = { navController.safeNavigate(ForkReconcile(it)) })
+    }
 }
 
 /** Entry in upstream's transaction "More" menu. */

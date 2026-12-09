@@ -450,6 +450,7 @@ private suspend fun parseMessage(sms: SmsMessage): ParseResult {
             if (isRecentMessage) {
                 Log.d(TAG, "Failed to parse from ${sms.sender}: ${sms.body.take(100)}...")
             }
+            com.ritesh.cashiro.fork.ForkHooks.onUnparsed(sms.sender, sms.body, sms.timestamp) // Cashiro fork
             ParseResult.Skipped("Parsing returned null")
         }
     } catch (e: Exception) {

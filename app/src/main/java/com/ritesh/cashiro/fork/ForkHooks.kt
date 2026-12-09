@@ -15,6 +15,7 @@ object ForkHooks {
     @Volatile internal var ingest: ForkIngest? = null
     @Volatile internal var resync: ForkResync? = null
     @Volatile internal var backup: ForkBackup? = null
+    @Volatile internal var signals: ForkSignals? = null
 
     /** Effective (fork-corrected) rows for TOTALS ONLY. Never write the result back to the database. */
     fun effective(transactions: List<TransactionEntity>): List<TransactionEntity> =
@@ -30,6 +31,14 @@ object ForkHooks {
     /** Called right after upstream inserted a parsed SMS transaction. */
     suspend fun onInserted(rowId: Long, entity: TransactionEntity, parsed: ParsedTransaction?) {
         ingest?.onInserted(rowId, entity, parsed)
+    }
+
+    /**
+     * Called for an SMS from a known sender that produced no transaction (no parser result, or a fork rule said
+     * "not a transaction"): card statement / due notices feed the card cycle; unread money SMS are listed for review.
+     */
+    suspend fun onUnparsed(sender: String, body: String, timestamp: Long) {
+        signals?.onUnparsed(sender, body, timestamp)
     }
 
     /** Called after an inbox scan finished saving (re-binds fork rows, runs batch matching). */

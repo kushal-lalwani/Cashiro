@@ -138,20 +138,28 @@ class SpendPolicy(
      * Rows linked by CARD_PAYMENT links form one payment event, counted once, against the card identified by a
      * row on the card account or by a row's `counterAccount`. Interest/fees are card EXPENSE rows (included).
      */
-    fun cardOwed(txns: List<LedgerTxn>, state: State, cardAccounts: Set<String>): Map<String, BigDecimal> {
-        val owed = cardAccounts.associateWith { BigDecimal.ZERO }.toMutableMap()
+    fun cardOwed(txns: List<LedgerTxn>, state: State, cardAccounts: Set<String>): Map<String, BigDecimal> =
+        cardActivity(txns, state, cardAccounts).mapValues { (_, a) -> a.spends - a.credits - a.payments }
+
+    /** Per card: spends (incl. charges and debit adjustments), refunds/reversals/credit adjustments, payments. */
+    data class CardActivity(val spends: BigDecimal, val credits: BigDecimal, val payments: BigDecimal) {
+        companion object { val ZERO = CardActivity(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO) }
+    }
+
+    fun cardActivity(txns: List<LedgerTxn>, state: State, cardAccounts: Set<String>): Map<String, CardActivity> {
+        val acc = cardAccounts.associateWith { CardActivity.ZERO }.toMutableMap()
         val byId = txns.associateBy { it.id }
         // Spends and refunds booked on the card itself.
         for (t in txns) {
             if (t.accountKey !in cardAccounts) continue
-            val delta = when (kindOf(t, state)) {
-                TxnKind.EXPENSE -> t.amount
-                TxnKind.REFUND, TxnKind.REVERSAL -> t.amount.negate()
+            val a = acc.getValue(t.accountKey)
+            acc[t.accountKey] = when (kindOf(t, state)) {
+                TxnKind.EXPENSE -> a.copy(spends = a.spends + t.amount)
+                TxnKind.REFUND, TxnKind.REVERSAL -> a.copy(credits = a.credits + t.amount)
                 // Reconciliation adjustments: a debit raises what is owed, a credit lowers it.
-                TxnKind.ADJUSTMENT -> if (t.direction == Direction.DEBIT) t.amount else t.amount.negate()
-                else -> BigDecimal.ZERO
+                TxnKind.ADJUSTMENT -> if (t.direction == Direction.DEBIT) a.copy(spends = a.spends + t.amount) else a.copy(credits = a.credits + t.amount)
+                else -> a
             }
-            owed[t.accountKey] = owed.getValue(t.accountKey) + delta
         }
         // Payment events.
         val paymentIds = txns.filter { isCardPayment(it, state, cardAccounts) }.map { it.id }.toSet()
@@ -171,10 +179,10 @@ class SpendPolicy(
             val card = rows.firstOrNull { it.accountKey in cardAccounts }?.accountKey
                 ?: rows.firstNotNullOfOrNull { state.metaById[it.id]?.counterAccount?.takeIf { c -> c in cardAccounts } }
                 ?: continue
-            val amount = rows.maxOf { it.amount }
-            owed[card] = owed.getValue(card) - amount
+            val a = acc.getValue(card)
+            acc[card] = a.copy(payments = a.payments + rows.maxOf { it.amount })
         }
-        return owed
+        return acc
     }
 
     private fun isCardPayment(t: LedgerTxn, state: State, cardAccounts: Set<String>): Boolean {

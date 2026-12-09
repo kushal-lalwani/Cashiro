@@ -2,6 +2,7 @@ package com.ritesh.cashiro.fork.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
@@ -101,6 +102,7 @@ fun ForkHubScreen(onBack: () -> Unit, open: (Any) -> Unit, vm: ForkHubViewModel 
         }
         val items = listOf(
             HubItem("Needs attention", if (reviews == 0) "Nothing to review" else "$reviews item(s) to confirm", Icons.Rounded.NotificationsActive, ForkReview, reviews),
+            HubItem("Credit cards", "Bill, due date, paid and unbilled per card", Icons.Rounded.CreditCard, ForkCardCycles),
             HubItem("Import statement", "Bank, credit card, Paytm or GPay: PDF, CSV or Excel", Icons.Rounded.UploadFile, ForkImport),
             HubItem("IPO applications", if (s.activeIpoCount == 0) "No money blocked" else "${s.activeIpoCount} active · ${money(s.activeIpoBlocked)} blocked", Icons.Rounded.ShowChart, ForkIpos),
             HubItem("SIPs", "Debits vs expected, missed SIPs", Icons.Rounded.Savings, ForkSips),

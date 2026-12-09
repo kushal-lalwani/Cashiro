@@ -110,6 +110,7 @@ class ForkDebugReceiver : BroadcastReceiver() {
             route.startsWith("txn:") -> com.ritesh.cashiro.fork.ui.ForkTransaction(route.removePrefix("txn:").toLong())
             route == "accounts" -> com.ritesh.cashiro.fork.ui.ForkAccounts
             route == "ipos" -> com.ritesh.cashiro.fork.ui.ForkIpos
+            route == "cards" -> com.ritesh.cashiro.fork.ui.ForkCardCycles
             route == "sips" -> com.ritesh.cashiro.fork.ui.ForkSips
             route == "settings" -> com.ritesh.cashiro.fork.ui.ForkSettings
             route == "import" -> com.ritesh.cashiro.fork.ui.ForkImport

@@ -38,6 +38,7 @@ class ForkDailyWorker @AssistedInject constructor(
     private val forkDb: ForkDatabase,
     private val transactionDao: TransactionDao,
     private val trackers: ForkTrackers,
+    private val cards: ForkCards,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -61,6 +62,16 @@ class ForkDailyWorker @AssistedInject constructor(
             created += insert(reviews, ReviewItemEntity(type = "IPO_STATUS", txnId = null, txnHash = ipo.blockHash,
                 message = "${ipo.displayName}: ${money(ipo)} still blocked after 7 days. Mark unblocked or allotted.",
                 dedupeKey = "IPO_OVERDUE:${ipo.id}"))
+        }
+
+        for (c in cards.cycles()) {
+            if (!com.ritesh.cashiro.fork.core.ledger.CardCycle.shouldRemind(c.view)) continue
+            val v = c.view
+            val whenText = when (v.daysToDue) { 0L -> "today"; 1L -> "tomorrow"; else -> "in ${v.daysToDue} days" }
+            created += insert(reviews, ReviewItemEntity(type = "CARD_DUE", txnId = null, txnHash = null,
+                message = "${c.label}: ${com.ritesh.cashiro.fork.ui.money(v.remainingDue)} due $whenText" +
+                    (v.minDue?.let { " (minimum ${com.ritesh.cashiro.fork.ui.money(it)})" } ?: "") + ".",
+                dedupeKey = "CARD_DUE:${v.accountKey}:${v.dueDate}:${v.daysToDue}"))
         }
 
         val month = YearMonth.now()

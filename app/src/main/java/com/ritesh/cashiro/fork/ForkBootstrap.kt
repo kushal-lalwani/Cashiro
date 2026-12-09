@@ -17,6 +17,7 @@ object ForkBootstrap {
         fun ingest(): ForkIngest
         fun resync(): ForkResync
         fun backup(): ForkBackup
+        fun signals(): ForkSignals
     }
 
     @Volatile private var started = false
@@ -32,6 +33,7 @@ object ForkBootstrap {
                 ForkHooks.ingest = ep.ingest()
                 ForkHooks.resync = ep.resync()
                 ForkHooks.backup = ep.backup()
+                ForkHooks.signals = ep.signals()
                 ForkDailyWorker.schedule(context.applicationContext)
                 started = true
             } catch (e: Exception) {
