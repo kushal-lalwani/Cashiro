@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -90,7 +91,22 @@ fun ForkHubScreen(onBack: () -> Unit, open: (Any) -> Unit, vm: ForkHubViewModel 
     val reviews by vm.openReviews.collectAsState()
     val unread by vm.unreadSms.collectAsState()
     val s by vm.summary.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.ritesh.cashiro.fork.ForkCrashLog.read(ctx)) }
     ForkScaffold(title = "Money flow", onBack = onBack) {
+        crash?.let { text ->
+            SectionCard("Cashiro K crashed last time") {
+                Text(text.lineSequence().take(2).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.layout.Row {
+                    androidx.compose.material3.TextButton(onClick = {
+                        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Cashiro K crash", text))
+                        android.widget.Toast.makeText(ctx, "Crash details copied", android.widget.Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy details") }
+                    androidx.compose.material3.TextButton(onClick = { com.ritesh.cashiro.fork.ForkCrashLog.clear(ctx); crash = null }) { Text("Dismiss") }
+                }
+            }
+        }
         SectionCard("This month") {
             LabelValue("Spent (net of refunds)", money(s.spend), emphasize = true)
             LabelValue("Income", money(s.income))

@@ -49,7 +49,10 @@ class PaytmPaymentsBankParser : BankParser() {
     private val toBankAccount = Regex("""(?i)^(.+?)\s*(?:-\s*|X+)([0-9]{4})$""")
     private val fdRedemption = Regex("""(?i)redemption\s+of\s+fixed\s+deposit""")
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         if (PaytmText.NOT_A_TXN.containsMatchIn(smsBody)) return null
         val amount = PaytmText.money(PaytmText.AMOUNT, smsBody) ?: return null
         val lower = smsBody.lowercase()
@@ -108,7 +111,10 @@ class PaytmWalletParser : BankParser() {
     private val paidFromWallet = Regex("""(?i)paid\s+Rs\.?\s?[0-9,.]+\s+to\s+(.+?)\s+from\s+paytm\s+balance""")
     private val loaded = Regex("""(?i)transferred\s+to\s+paytm\s+wallet""")
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         if (PaytmText.NOT_A_TXN.containsMatchIn(smsBody)) return null
         val amount = PaytmText.money(PaytmText.AMOUNT, smsBody) ?: return null
         val balance = PaytmText.money(PaytmText.BALANCE, smsBody)

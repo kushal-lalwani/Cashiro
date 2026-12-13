@@ -46,7 +46,10 @@ class WalletNotificationParser : BankParser() {
             """processing|will\s+be|scratch\s*card|reward|coupon|apply|\bloan\b|bill\s+(?:is\s+)?generated|otp"""
     )
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         if (noise.containsMatchIn(smsBody)) return null
         val amt = amount.find(smsBody)?.groupValues?.get(1)?.replace(",", "")?.toBigDecimalOrNull() ?: return null
         val isOut = out.containsMatchIn(smsBody)

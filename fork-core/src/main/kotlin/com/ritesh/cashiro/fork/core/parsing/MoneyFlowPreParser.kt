@@ -26,7 +26,10 @@ class MoneyFlowPreParser(
             extraSenders.any { upper.contains(it) }
     }
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         super.parse(smsBody, sender, timestamp)?.let { return it }
         // Upstream sometimes accepts a zero-amount notice (e.g. a recharge summary); never save those.
         val zero = BankParserFactory.getBuiltInParsers(sender)

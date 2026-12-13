@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.FlowPreview::class)
+
 package com.ritesh.cashiro.fork
 
 import android.util.Log
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -46,11 +49,16 @@ class ForkLedger @Inject constructor(
         scope.launch {
             combine(dao.observeMeta(), dao.observeLinks(), forkDb.reviewDao().observeSettings()) { metas, links, settings ->
                 Triple(metas, links, settings)
-            }.distinctUntilChanged().collect { (metas, links, settings) ->
+            }
+                // An inbox scan writes hundreds of rows: rebuild (and make every screen recompute) at most once a second.
+                .debounce(SNAPSHOT_DEBOUNCE_MS)
+                .distinctUntilChanged().collect { (metas, links, settings) ->
                 try {
                     val coreLinks = links.map { it.toCore() }
                     val linkedIds = coreLinks.flatMap { listOf(it.fromId, it.toId) }.toSet()
-                    val linked = linkedIds.mapNotNull { id -> transactionDao.getTransactionById(id)?.toLedger() }
+                    // Linked rows rarely change: reuse the previous lookup, fetch only new ids.
+                    val previous = _snapshot.value.let { if (it.version % 20 == 0L) emptyMap() else it.linked } // full refresh now and then
+                    val linked = linkedIds.mapNotNull { id -> previous[id] ?: transactionDao.getTransactionById(id)?.toLedger() }
                         .associateBy { it.id }
                     _snapshot.value = Snapshot(
                         state = SpendPolicy.State(metas.map { it.toCore() }, coreLinks),
@@ -88,6 +96,7 @@ class ForkLedger @Inject constructor(
 
     companion object {
         private const val TAG = "ForkLedger"
+        private const val SNAPSHOT_DEBOUNCE_MS = 1000L
 
         const val KEY_UPI_LITE_IS_SPEND = "upi_lite_topup_is_spend"
         const val KEY_WALLET_TOPUP_IS_SPEND = "wallet_topup_is_spend"

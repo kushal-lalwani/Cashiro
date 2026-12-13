@@ -23,7 +23,10 @@ abstract class BankPreParser(private val moneyFlow: MoneyFlowPreParser) : PrePar
     /** Merchant / reference fixes that never change the kind. */
     protected open fun tidy(p: ParsedTransaction): ParsedTransaction = p
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         val own = super.parse(smsBody, sender, timestamp) ?: fallbackForRuleWithoutUpstream(smsBody, sender, timestamp)
         if (own != null) return tidy(own)
         val generic = moneyFlow.parse(smsBody, sender, timestamp)
@@ -194,7 +197,10 @@ class IpoRegistrarParser : com.ritesh.parser.core.bank.BankParser() {
 
     private val unblock = Regex("""(?i)instructed\s+to\s+unblock\s+Rs\.?\s?([0-9][0-9,]*(?:\.[0-9]+)?)\s+for\s*(.+?)\s+IPO\s+appl?\s*no\.?\s*([A-Z0-9]+)""")
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         // Part-allotment notices are skipped: the bank's own debit SMS books the allotment.
         if (smsBody.contains("part-allotment", ignoreCase = true)) return null
         val m = unblock.find(smsBody) ?: return null

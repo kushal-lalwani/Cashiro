@@ -26,7 +26,9 @@ object ForkBootstrap {
     @Volatile private var started = false
 
     fun init(context: Context) {
+        ForkCrashLog.install(context)
         if (started) return
+        runCatching { ForkCrashLog.notifyIfAny(context) }
         synchronized(this) {
             if (started) return
             try {

@@ -3,6 +3,7 @@ package com.ritesh.cashiro.fork
 import com.ritesh.cashiro.data.database.entity.TransactionEntity
 import com.ritesh.cashiro.fork.core.KindHint
 import com.ritesh.parser.core.ParsedTransaction
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -57,6 +58,23 @@ object ForkHooks {
             ?.toString()?.trim().orEmpty()
         return listOf(title, text).filter { it.isNotBlank() }.joinToString(". ").ifBlank { null }
     }
+
+    /**
+     * Threads for the inbox scan at background priority, so a large scan never makes the phone lag (the UI and
+     * other apps always win). Cached per size.
+     */
+    fun backgroundDispatcher(threads: Int): kotlinx.coroutines.CoroutineDispatcher =
+        dispatchers.getOrPut(threads) {
+            val n = java.util.concurrent.atomic.AtomicInteger()
+            java.util.concurrent.Executors.newFixedThreadPool(threads) { r ->
+                Thread({
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    r.run()
+                }, "cashiro-scan-${n.incrementAndGet()}").apply { isDaemon = true }
+            }.asCoroutineDispatcher()
+        }
+
+    private val dispatchers = java.util.concurrent.ConcurrentHashMap<Int, kotlinx.coroutines.CoroutineDispatcher>()
 
     /** Called after an inbox scan finished saving (re-binds fork rows, runs batch matching). */
     suspend fun onScanCompleted() {

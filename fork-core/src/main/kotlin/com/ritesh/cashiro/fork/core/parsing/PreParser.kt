@@ -22,7 +22,10 @@ abstract class PreParser : BankParser() {
     /** Cheap gate: senders this pre-parser looks at. */
     abstract override fun canHandle(sender: String): Boolean
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         val lower = smsBody.lowercase()
         val rule = rules.firstOrNull { it.matches(sender, lower) } ?: return null
 
@@ -129,3 +132,17 @@ internal object GenericExtract {
     fun senderName(sender: String): String =
         sender.uppercase().split('-').let { if (it.size >= 2) it[1] else it[0] }
 }
+
+/**
+ * Runs a fork parser so that one odd message can never crash an inbox scan: any error (including a regex
+ * StackOverflowError on a very long body) means "not parsed". Real out-of-memory errors still propagate.
+ */
+internal inline fun safely(block: () -> ParsedTransaction?): ParsedTransaction? =
+    try {
+        block()
+    } catch (e: OutOfMemoryError) {
+        throw e
+    } catch (t: Throwable) {
+        System.err.println("Cashiro K parser skipped a message: ${t.javaClass.simpleName}")
+        null
+    }

@@ -142,7 +142,10 @@ class TaughtRulesParser : BankParser() {
         return rules.any { it.senderKey == key }
     }
 
-    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
+    override fun parse(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? =
+        safely { parseUnsafe(smsBody, sender, timestamp) }
+
+    private fun parseUnsafe(smsBody: String, sender: String, timestamp: Long): ParsedTransaction? {
         for (rule in rules) {
             val m = rule.matches(sender, smsBody) ?: continue
             val amount = m.groups["amount"]?.value?.replace(",", "")?.toBigDecimalOrNull() ?: continue

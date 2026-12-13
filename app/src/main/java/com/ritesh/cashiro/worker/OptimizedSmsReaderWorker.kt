@@ -122,7 +122,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
      * causing incorrect balance calculations.
      */
     private fun calculateParseParallelism(availableCores: Int): Int {
-        return maxOf(1, availableCores - 1)
+        return (availableCores / 2).coerceIn(1, 3) // Cashiro fork: leave most cores to the phone while scanning
     }
 
     data class ProcessingStats(
@@ -319,8 +319,9 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         }
 
         // Stage 2: Parse — N coroutines pull from input, parse, emit results
+        val scanDispatcher = com.ritesh.cashiro.fork.ForkHooks.backgroundDispatcher(parseParallelism) // Cashiro fork: low-priority threads
         val parseJobs = (0 until parseParallelism).map { _ ->
-            launch(Dispatchers.IO) {
+            launch(scanDispatcher) {
                 for (msg in inputChannel) {
                     val result = parseMessage(msg)
                     outputChannel.send(result)
@@ -332,7 +333,7 @@ class OptimizedSmsReaderWorker @AssistedInject constructor(
         // Stage 3: Save — single coroutine, sequential DB writes
         var parsedCount = 0
         var savedCount = 0
-        val saveJob = launch {
+        val saveJob = launch(scanDispatcher) {
             for (result in outputChannel) {
                 when (result) {
                     is ParseResult.Transaction -> {
@@ -453,6 +454,8 @@ private suspend fun parseMessage(sms: SmsMessage): ParseResult {
             com.ritesh.cashiro.fork.ForkHooks.onUnparsed(sms.sender, sms.body, sms.timestamp) // Cashiro fork
             ParseResult.Skipped("Parsing returned null")
         }
+    } catch (e: StackOverflowError) { // Cashiro fork: a regex blowing up on one odd message must not kill the scan
+        ParseResult.Skipped("Error: ${e.javaClass.simpleName}")
     } catch (e: Exception) {
         // sms.sender is a phone number (PII). Log.e is intentionally not stripped from
         // release builds, so keep the sender out of release logs.
